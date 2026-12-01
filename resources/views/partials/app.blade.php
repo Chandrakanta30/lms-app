@@ -453,6 +453,12 @@
                                         <br>
                                         {{ $notification->message }}
 
+                                        @if (in_array($notification->type, ['training_deadline_today', 'training_deadline_tomorrow']) && $notification->training_id)
+                                            <a href="{{ route('exams.read', $notification->training_id) }}" class="btn btn-sm btn-primary mt-2">
+                                                Open Assignment
+                                            </a>
+                                        @endif
+
                                         <form action="{{ route('notifications.read', $notification->id) }}"
                                             method="POST" class="mt-2">
                                             @csrf

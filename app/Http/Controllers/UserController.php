@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\ExamResult;
 use App\Models\TrainingModule;
 use App\Models\Notification;
+use App\Services\TrainingDeadlineReminderService;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
 use Spatie\Permission\Models\Role;
@@ -308,6 +309,8 @@ class UserController extends Controller
                 ]);
             }
         }
+
+        app(TrainingDeadlineReminderService::class)->createForUser($user);
     }
 
 

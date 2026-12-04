@@ -437,8 +437,13 @@
                                     ->latest()
                                     ->take(5)
                                     ->get();
+                                $lastNotificationId = (int) ($notifications->max('id') ?? 0);
                             @endphp
 
+                            <div id="app-notifications" data-last-id="{{ $lastNotificationId }}"
+                                data-poll-url="{{ route('notifications.unread') }}"
+                                data-read-url="{{ route('notifications.read', ':id') }}"
+                                data-exam-url="{{ route('exams.read', ':id') }}">
                             @foreach ($notifications as $notification)
                                 @if ($notification->type == 'trainer_assignment')
                                     {{-- Hidden trigger data for JS --}}
@@ -448,20 +453,40 @@
                                         data-message="{{ $notification->message }}">
                                     </div>
                                 @else
-                                    <div class="alert alert-info alert-dismissible fade show mx-3 mt-3">
-                                        <strong>{{ $notification->title }}</strong>
-                                        <br>
-                                        {{ $notification->message }}
+                                    @php
+                                        $isDeadlineReminder = in_array($notification->type, ['training_deadline_today', 'training_deadline_tomorrow']);
+                                    @endphp
+                                    <div class="alert {{ $isDeadlineReminder ? 'alert-warning' : 'alert-info' }} alert-dismissible fade show mx-3 mt-3">
+                                        @if ($isDeadlineReminder)
+                                            <div class="d-flex align-items-start">
+                                                <i class="icon-base ti tabler-clock me-2 mt-1" aria-hidden="true"></i>
+                                                <div>
+                                                    <strong>{{ $notification->title }}</strong>
+                                                    <div class="mt-1">{{ $notification->message }}</div>
+
+                                                    @if ($notification->training_id)
+                                                        <a href="{{ route('exams.read', $notification->training_id) }}" class="btn btn-sm btn-warning mt-2">
+                                                            Open Assignment
+                                                        </a>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @else
+                                            <strong>{{ $notification->title }}</strong>
+                                            <br>
+                                            {{ $notification->message }}
+                                        @endif
 
                                         <form action="{{ route('notifications.read', $notification->id) }}"
                                             method="POST" class="mt-2">
                                             @csrf
                                             @method('PATCH')
-                                            <button class="btn btn-sm btn-primary">OK</button>
+                                            <button class="btn btn-sm {{ $isDeadlineReminder ? 'btn-outline-dark' : 'btn-primary' }}">OK</button>
                                         </form>
                                     </div>
                                 @endif
                             @endforeach
+                            </div>
                         @endif
 
                         <div class="back-button-row">
@@ -538,6 +563,113 @@
                     text: '{!! addslashes(session('error')) !!}'
                 });
             @endif
+        });
+    </script>
+
+    <!-- Live In-App Notifications -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const container = document.getElementById('app-notifications');
+            if (!container) return;
+
+            let lastId = Number(container.dataset.lastId || 0);
+            let polling = false;
+            const shownIds = new Set(
+                Array.from(container.querySelectorAll('[data-notification-id]'))
+                    .map((element) => Number(element.dataset.notificationId))
+            );
+
+            function appendNotification(notification) {
+                if (shownIds.has(Number(notification.id))) return;
+                shownIds.add(Number(notification.id));
+
+                const isReminder = ['training_deadline_today', 'training_deadline_tomorrow']
+                    .includes(notification.type);
+                const card = document.createElement('div');
+                card.className = `alert ${isReminder ? 'alert-warning' : 'alert-info'} alert-dismissible fade show mx-3 mt-3`;
+                card.dataset.notificationId = notification.id;
+
+                if (isReminder) {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex align-items-start';
+                    const icon = document.createElement('i');
+                    icon.className = 'icon-base ti tabler-clock me-2 mt-1';
+                    icon.setAttribute('aria-hidden', 'true');
+                    const content = document.createElement('div');
+                    const title = document.createElement('strong');
+                    title.textContent = notification.title;
+                    const message = document.createElement('div');
+                    message.className = 'mt-1';
+                    message.textContent = notification.message;
+                    content.append(title, message);
+
+                    if (notification.training_id) {
+                        const link = document.createElement('a');
+                        link.href = container.dataset.examUrl.replace(':id', notification.training_id);
+                        link.className = 'btn btn-sm btn-warning mt-2';
+                        link.textContent = 'Open Assignment';
+                        content.appendChild(link);
+                    }
+
+                    row.append(icon, content);
+                    card.appendChild(row);
+                } else {
+                    const title = document.createElement('strong');
+                    title.textContent = notification.title;
+                    const message = document.createElement('div');
+                    message.textContent = notification.message;
+                    card.append(title, message);
+                }
+
+                const form = document.createElement('form');
+                form.action = container.dataset.readUrl.replace(':id', notification.id);
+                form.method = 'POST';
+                form.className = 'mt-2';
+                const csrf = document.createElement('input');
+                csrf.type = 'hidden';
+                csrf.name = '_token';
+                csrf.value = '{{ csrf_token() }}';
+                const method = document.createElement('input');
+                method.type = 'hidden';
+                method.name = '_method';
+                method.value = 'PATCH';
+                const button = document.createElement('button');
+                button.type = 'submit';
+                button.className = `btn btn-sm ${isReminder ? 'btn-outline-dark' : 'btn-primary'}`;
+                button.textContent = 'OK';
+                form.append(csrf, method, button);
+                card.appendChild(form);
+                container.prepend(card);
+            }
+
+            async function checkNotifications() {
+                if (polling || document.hidden) return;
+                polling = true;
+                try {
+                    const response = await fetch(`${container.dataset.pollUrl}?after_id=${lastId}`, {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) return;
+
+                    const notifications = await response.json();
+                    notifications.forEach(function (notification) {
+                        appendNotification(notification);
+                        lastId = Math.max(lastId, Number(notification.id));
+                    });
+                    container.dataset.lastId = String(lastId);
+                } catch (error) {
+                    // Retry on the next polling interval if the network is unavailable.
+                } finally {
+                    polling = false;
+                }
+            }
+
+            window.setInterval(checkNotifications, 10000);
+            window.addEventListener('focus', checkNotifications);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) checkNotifications();
+            });
         });
     </script>
 

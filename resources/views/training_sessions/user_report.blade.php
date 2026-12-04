@@ -11,6 +11,7 @@
 
             @php
                 $rowsPerPage = 20;
+                $rowNumber = 0;
                 $sessionPages = $sessions->chunk($rowsPerPage);
 
                 if ($sessionPages->isEmpty()) {
@@ -77,7 +78,7 @@
                                     @foreach ($pageSessions as $index => $session)
                                         @forelse(($session->module->documents ?? collect()) as $document)
                                             <tr>
-                                                <td>{{ $pageIndex * $rowsPerPage + $index + 1 }}</td>
+                                                <td>{{ ++$rowNumber }}</td>
 
                                                 <td>
                                                     {{ $session->start_date
@@ -108,7 +109,7 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td>{{ $pageIndex * $rowsPerPage + $index + 1 }}</td>
+                                                <td>{{ ++$rowNumber }}</td>
                                                 <td>
                                                     {{ $session->start_date
                                                         ? \Carbon\Carbon::parse($session->start_date)->format('d-m-Y')
@@ -126,7 +127,7 @@
 
                                     @for ($i = count($pageSessions); $i < $rowsPerPage; $i++)
                                         <tr style="height: 40px;">
-                                            <td>{{ $pageIndex * $rowsPerPage + $i + 1 }}</td>
+                                            <td>{{ ++$rowNumber }}</td>
                                             <td></td>
                                             <td></td>
                                             <td></td>

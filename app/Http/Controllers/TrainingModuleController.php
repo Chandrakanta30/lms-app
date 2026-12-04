@@ -13,6 +13,7 @@ use App\Models\TrainingSessions;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\Notification;
+use App\Services\TrainingDeadlineReminderService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Spatie\Activitylog\Models\Activity;
@@ -942,11 +943,15 @@ class TrainingModuleController extends Controller
 
     public function sendNotification($id)
     {
-        $notification = Notification::findOrFail($id);
+        $notification = auth()->user()->notifications()->findOrFail($id);
 
         $notification->update([
             'is_read' => true
         ]);
+
+        if (request()->expectsJson()) {
+            return response()->json(['success' => true]);
+        }
 
         return back();
     }
@@ -1046,6 +1051,14 @@ class TrainingModuleController extends Controller
                     'training_id' => $module->id,
                 ]);
             }
+
+            $reminders = app(TrainingDeadlineReminderService::class);
+            foreach (array_keys($syncData) as $userId) {
+                $trainee = User::find($userId);
+                if ($trainee) {
+                    $reminders->createForUser($trainee);
+                }
+            }
         }
 
         // NEW trainees
@@ -1110,6 +1123,13 @@ class TrainingModuleController extends Controller
         }
 
         $training->save();
+
+        if ($training->is_active && !$oldStatus) {
+            $reminderService = app(TrainingDeadlineReminderService::class);
+            foreach ($training->trainees as $trainee) {
+                $reminderService->createForUser($trainee);
+            }
+        }
 
         // Log the activity
         activity()

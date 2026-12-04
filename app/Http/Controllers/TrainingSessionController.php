@@ -96,10 +96,19 @@ class TrainingSessionController extends Controller
                     : null;   
                 $assignment->reassignment_note = $assignment->reassignment_note
                     ?: $this->buildReassignmentNote($assignment);
-                $assignment->can_reassign = $assignment->status === 'failed'
+                $deadlinePassed = $module && (
+                    $module->isExpired()
+                    || $module->hasAssignmentDeadlinePassed($assignment)
+                );
+                $noExamAttempt = !$assignment->latest_exam_result;
+                $assignment->can_reassign = (
+                    $assignment->status === 'failed'
+                    || ($deadlinePassed && $noExamAttempt)
+                )
                     && $module
                     && (
                         !$assignment->reassigned_at
+                        || $deadlinePassed
                         || (
                             $assignment->latest_exam_result
                             && $assignment->latest_exam_result->created_at
@@ -268,10 +277,20 @@ class TrainingSessionController extends Controller
                     : null;
                 $assignment->reassignment_note = $assignment->reassignment_note
                     ?: $this->buildReassignmentNote($assignment);
-                $assignment->can_reassign = $assignment->status === 'failed'
+                $deadlinePassed = $assignment->module
+                    && (
+                        $assignment->module->isExpired()
+                        || $assignment->module->hasAssignmentDeadlinePassed($assignment)
+                    );
+                $noExamAttempt = !$assignment->latest_exam_result;
+                $assignment->can_reassign = (
+                    $assignment->status === 'failed'
+                    || ($deadlinePassed && $noExamAttempt)
+                )
                     && $assignment->module
                     && (
                         !$assignment->reassigned_at
+                        || $assignment->module->hasAssignmentDeadlinePassed($assignment)
                         || (
                             $assignment->latest_exam_result
                             && $assignment->latest_exam_result->created_at

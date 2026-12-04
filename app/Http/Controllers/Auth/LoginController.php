@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\TrainingDeadlineReminderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -27,6 +28,8 @@ class LoginController extends Controller
         if (Auth::attempt($credentials)) {
             $request->session()->regenerate();
             $request->session()->forget('url.intended');
+
+            app(TrainingDeadlineReminderService::class)->createForUser(Auth::user());
 
             return redirect()->route('dashboard');
         }

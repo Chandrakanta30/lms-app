@@ -18,6 +18,7 @@ use App\Http\Controllers\ModuleLinkController;
 use App\Http\Controllers\AuditLogController; // auditlog ADDED
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HelpController;
+use App\Http\Controllers\NotificationController;
 use Illuminate\Support\Facades\Artisan;
 
 
@@ -175,6 +176,8 @@ Route::group(['middleware' => ['auth']], function () {
     // })->name('notifications.read');
     Route::patch('/notifications/{id}/read', [TrainingModuleController::class, 'sendNotification'])
         ->name('notifications.read');
+    Route::get('/notifications/unread', [NotificationController::class, 'unread'])
+        ->name('notifications.unread');
 
 
     Route::post(

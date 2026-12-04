@@ -131,12 +131,7 @@
                                                 (bool) (optional($assignment->module)->isExpired() ?? false);
                                         @endphp
 
-                                        @if (($assignment->status ?? 'pending') === 'failed')
-                                            @php
-                                                $deadlineOpen = $assignment->can_reassign ?? false;
-                                            @endphp
-
-                                            @if ($deadlineOpen)
+                                        @if ($assignment->can_reassign ?? false)
                                                 <button type="button" class="training-status-action js-open-reassign-modal"
                                                     data-toggle="modal" data-target="#reassignTrainingModal"
                                                     data-bs-toggle="modal" data-bs-target="#reassignTrainingModal"
@@ -146,15 +141,16 @@
                                                     data-training-name="{{ $assignment->module->name ?? 'N/A' }}"
                                                     data-training-expired="{{ $isExpiredTraining ? '1' : '0' }}"
                                                     data-reassignment-note="{{ $reassignmentNote }}">
-                                                    <span class="default-label">Failed</span>
+                                                    <span class="default-label">
+                                                        {{ ($assignment->status ?? 'pending') === 'pending' ? 'Re-Assign' : 'Failed' }}
+                                                    </span>
                                                     <span class="hover-label">Click to Re-Assign</span>
                                                 </button>
-                                            @else
+                                        @elseif (($assignment->status ?? 'pending') === 'failed')
                                                 <span class="training-status-action disabled">
                                                     <span class="default-label">Failed</span>
                                                     <span class="hover-label">Re-assign unavailable</span>
                                                 </span>
-                                            @endif
                                         @else
                                             <span
                                                 class="badge {{ $assignment->status_class ?? 'badge-warning' }} p-2 text-uppercase">

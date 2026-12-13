@@ -23,7 +23,14 @@
                                 placeholder="Enter keyword...">
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
+                        <div class="form-group">
+                            <label>Internal ID</label>
+                            <input type="text" name="internal_id" class="form-control"
+                                value="{{ request('internal_id') }}" placeholder="Enter internal ID...">
+                        </div>
+                    </div>
+                    <div class="col-md-2">
                         <div class="form-group">
                             <label>Department</label>
                             <select name="department_id" class="form-control">
@@ -37,7 +44,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <div class="form-group">
                             <label>Role</label>
                             <select name="role" class="form-control">
@@ -52,9 +59,9 @@
                         </div>
                     </div>
                     <div class="col-md-3 d-flex align-items-end">
-                        <div class="form-group w-100">
-                            <button type="submit" class="btn btn-primary btn-block">Filter</button>
-                            <a href="{{ route('users.index') }}" class="btn btn-light btn-block">Reset</a>
+                        <div class="form-group w-100 d-flex">
+                            <button type="submit" class="btn btn-primary flex-fill mr-2">Filter</button>
+                            <a href="{{ route('users.index') }}" class="btn btn-light flex-fill">Reset</a>
                         </div>
                     </div>
                 </form>

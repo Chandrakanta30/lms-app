@@ -22,7 +22,9 @@ class MasterDocumentController extends Controller
             'section'
         ])
             ->withCount('questions')
-            ->get();
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(15);
 
         $departments = Department::all();
 

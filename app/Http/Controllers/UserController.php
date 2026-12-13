@@ -38,6 +38,11 @@ class UserController extends Controller
             });
         }
 
+        // Filter by Internal ID
+        if ($request->filled('internal_id')) {
+            $query->where('internal_id', 'LIKE', '%' . $request->input('internal_id') . '%');
+        }
+
         // Filter by Department
         if ($request->filled('department_id')) {
             $query->where('department_id', $request->department_id);

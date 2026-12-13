@@ -40,7 +40,13 @@ class TrainingSessionController extends Controller
             $topic = trim((string) $request->topic);
 
             $assignmentsQuery->whereHas('module', function ($query) use ($topic) {
-                $query->where('name', 'like', '%' . $topic . '%');
+                $search = '%' . $topic . '%';
+
+                $query->where('name', 'like', $search)
+                    ->orWhereHas('documents', function ($documentQuery) use ($search) {
+                        $documentQuery->where('doc_name', 'like', $search)
+                            ->orWhere('doc_number', 'like', $search);
+                    });
             });
         }
 

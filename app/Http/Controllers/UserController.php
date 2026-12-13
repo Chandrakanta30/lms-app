@@ -28,6 +28,10 @@ class UserController extends Controller
 
         $query = User::with(['department', 'designation', 'roles', 'creator'])->orderBy('id', 'desc');
 
+        if (in_array($request->input('status'), ['active', 'inactive'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+
         // Filter by Keyword (Name, User ID, or Email)
         if ($request->filled('search')) {
             $search = $request->search;
@@ -58,6 +62,7 @@ class UserController extends Controller
         // You'll need to pass these to the view for the dropdowns
         $departments = Department::all();
         $roles = Role::all();
+        $canManageUserStatus = $this->canManageUserStatus();
 
 
         if ($request->routeIs('employee.allotment')) {
@@ -70,7 +75,8 @@ class UserController extends Controller
         return view('users.index', compact(
             'users',
             'departments',
-            'roles'
+            'roles',
+            'canManageUserStatus'
         ));
     }
 
@@ -97,6 +103,27 @@ class UserController extends Controller
         return auth()->user()->getRoleNames()
             ->map(fn($role) => strtolower(trim($role)))
             ->intersect($allowedRoles)
+            ->isNotEmpty();
+    }
+
+    public function updateStatus(Request $request, User $user)
+    {
+        abort_unless($this->canManageUserStatus(), 403, 'Unauthorized action.');
+
+        $validated = $request->validate([
+            'status' => 'required|in:active,inactive',
+        ]);
+
+        $user->update($validated);
+
+        return redirect()->back()->with('success', 'User status updated successfully.');
+    }
+
+    private function canManageUserStatus(): bool
+    {
+        return auth()->user()->getRoleNames()
+            ->map(fn ($role) => strtolower(trim($role)))
+            ->intersect(['admin', 'super admin', 'super-admin'])
             ->isNotEmpty();
     }
 

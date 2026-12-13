@@ -55,6 +55,7 @@ Route::group(['middleware' => ['auth']], function () {
     Route::get('/help', [HelpController::class, 'index'])->name('help.index');
 
     Route::resource('users', UserController::class);
+    Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status');
     Route::get('/employee-allotment', [UserController::class, 'index'])
         ->name('employee.allotment');
     Route::post('/employee-allotment/remarks', [UserController::class, 'saveAllotmentRemarks'])

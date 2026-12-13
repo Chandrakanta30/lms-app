@@ -114,7 +114,14 @@ class UserController extends Controller
             'status' => 'required|in:active,inactive',
         ]);
 
-        $user->update($validated);
+        DB::transaction(function () use ($user, $validated) {
+            $user->update($validated);
+
+            if ($validated['status'] === 'inactive') {
+                $user->trainings()->detach();
+                $user->modules()->detach();
+            }
+        });
 
         return redirect()->back()->with('success', 'User status updated successfully.');
     }
@@ -287,7 +294,7 @@ class UserController extends Controller
 
     private function autoEnrollUserInMatchingTrainings(User $user): void
     {
-        if ((int) $user->is_trainer === 1 || !$user->hasRole('Trainee')) {
+        if ($user->status !== 'active' || (int) $user->is_trainer === 1 || !$user->hasRole('Trainee')) {
             return;
         }
 

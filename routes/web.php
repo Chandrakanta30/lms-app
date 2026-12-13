@@ -45,7 +45,7 @@ Route::post('register', [RegisterController::class, 'register'])->name('register
 Route::any('logout', [LoginController::class, 'logout'])->name('logout');
 
 
-Route::group(['middleware' => ['auth']], function () {
+Route::group(['middleware' => ['auth', 'active.user']], function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard', [DashboardController::class, 'index']);

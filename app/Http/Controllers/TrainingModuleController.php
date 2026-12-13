@@ -567,6 +567,7 @@ class TrainingModuleController extends Controller
 
         $matchingUserIds = User::query()
             ->where('is_trainer', 0)
+            ->where('status', 'active')
             ->when(!$isDqaTraining, function ($query) use ($training) {
                 $query->where('department_id', $training->department_id)
                     ->whereIn('subdepartment_id', $this->normalizeSubdepartmentIds($training->subdepartment_id));
@@ -841,6 +842,7 @@ class TrainingModuleController extends Controller
 
         $allUsers = User::orderBy('name', 'asc')
             ->where('is_trainer', 1)
+            ->where('status', 'active')
             ->get();
 
         $allVenues = Venue::orderBy('name', 'asc')->get();
@@ -857,7 +859,7 @@ class TrainingModuleController extends Controller
     public function manageUsers($id)
     {
         $module = TrainingModule::with('trainees')->findOrFail($id);
-        $allUsers = User::orderBy('name', 'asc')->get();
+        $allUsers = User::where('status', 'active')->orderBy('name', 'asc')->get();
 
         $backUrl = $this->resolveTrainingBackUrl(
             'trainings.manage_users_back_url',
@@ -884,6 +886,13 @@ class TrainingModuleController extends Controller
 
         if ($request->has('trainers')) {
 
+            $activeTrainerIds = User::whereIn('id', collect($request->trainers)->pluck('user_id')->filter())
+                ->where('is_trainer', 1)
+                ->where('status', 'active')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
             foreach ($request->trainers as $data) {
 
                 if (empty($data['user_id'])) {
@@ -891,6 +900,9 @@ class TrainingModuleController extends Controller
                 }
 
                 $userId = $data['user_id'];
+                if (!in_array((int) $userId, $activeTrainerIds, true)) {
+                    continue;
+                }
 
                 $syncData[$userId] = [
                     'start_date' => $data['start_date'],
@@ -1024,8 +1036,17 @@ class TrainingModuleController extends Controller
         $syncData = [];
 
         if ($request->has('users')) {
+            $activeUserIds = User::whereIn('id', collect($request->users)
+                    ->filter(fn ($userData) => isset($userData['enrolled']))
+                    ->pluck('user_id')
+                    ->filter())
+                ->where('status', 'active')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
             foreach ($request->users as $userData) {
-                if (isset($userData['enrolled'])) {
+                if (isset($userData['enrolled']) && in_array((int) $userData['user_id'], $activeUserIds, true)) {
                     $syncData[$userData['user_id']] = [
                         'start_date' => $userData['start_date'],
                         'end_date' => $userData['end_date'],

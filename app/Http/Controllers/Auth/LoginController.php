@@ -25,7 +25,7 @@ class LoginController extends Controller
             'password' => 'required|string',
         ]);
 
-        if (Auth::attempt($credentials)) {
+        if (Auth::attempt($credentials + ['status' => 'active'])) {
             $request->session()->regenerate();
             $request->session()->forget('url.intended');
 

@@ -25,7 +25,8 @@ class TrainingSessionController extends Controller
                 'module.trainers',
                 'module.documents',
                 'approver',
-            ]);
+            ])
+            ->whereHas('user', fn ($query) => $query->where('status', 'active'));
 
         $currentUser = auth()->user();
         if ($currentUser && $currentUser->hasRole('Trainee') && !$currentUser->is_trainer) {
@@ -40,7 +41,13 @@ class TrainingSessionController extends Controller
             $topic = trim((string) $request->topic);
 
             $assignmentsQuery->whereHas('module', function ($query) use ($topic) {
-                $query->where('name', 'like', '%' . $topic . '%');
+                $search = '%' . $topic . '%';
+
+                $query->where('name', 'like', $search)
+                    ->orWhereHas('documents', function ($documentQuery) use ($search) {
+                        $documentQuery->where('doc_name', 'like', $search)
+                            ->orWhere('doc_number', 'like', $search);
+                    });
             });
         }
 
@@ -169,11 +176,13 @@ class TrainingSessionController extends Controller
         );
 
         $trainers = User::where('is_trainer', true)
+            ->where('status', 'active')
             ->with('designation')
             ->get();
 
 
         $trainees = User::query()
+            ->where('status', 'active')
             ->with('department')
             ->get();
 
@@ -192,8 +201,8 @@ class TrainingSessionController extends Controller
     {
         $request->validate([
             'training_date' => 'required|date',
-            'trainee_id' => 'required|exists:users,id',
-            'trainer_id' => 'nullable|exists:users,id',
+            'trainee_id' => 'required|exists:users,id,status,active',
+            'trainer_id' => 'nullable|exists:users,id,status,active',
             'topic' => 'required|string',
             'register_no' => 'required',
             'page_no' => 'required',

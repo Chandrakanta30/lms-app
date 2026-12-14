@@ -122,7 +122,10 @@ class QuestionController extends Controller
         $requiredSeconds = max($module->examRequiredReadingSeconds(), (int) $tracker->required_seconds);
         $elapsedSeconds = $tracker->started_at ? $tracker->started_at->diffInSeconds(now()) : 0;
 
-        if ($elapsedSeconds < $requiredSeconds) {
+        $skipReadingTime = $request->boolean('skip_reading_time')
+            && $module->training_type === 'classroom';
+
+        if ($elapsedSeconds < $requiredSeconds && !$skipReadingTime) {
             return back()->with('error', 'Please complete the required reading time before starting the assessment.');
         }
 

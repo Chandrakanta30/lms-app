@@ -34,6 +34,7 @@ class User extends Authenticatable
         'internal_id',
         'created_by',
         'remarks',
+        'status',
     ];
     use HasFactory, Notifiable;
     use HasRoles;

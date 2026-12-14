@@ -26,8 +26,12 @@
                         @endif
 
                         <div class="alert alert-info">
-                            The assessment button stays disabled until the countdown reaches zero and you submit reading
-                            completion.
+                            @if ($module->training_type === 'classroom')
+                                Wait for the countdown or skip the reading time to unlock the assessment.
+                            @else
+                                The assessment button stays disabled until the countdown reaches zero and you submit reading
+                                completion.
+                            @endif
                         </div>
 
                         <div class="row">
@@ -81,6 +85,11 @@
                                     {{ $remainingSeconds > 0 ? 'disabled' : '' }}>
                                     <i class="mdi mdi-check-circle-outline"></i> Complete Reading and Unlock Assessment
                                 </button>
+                                @if ($module->training_type === 'classroom' && $remainingSeconds > 0)
+                                    <button type="submit" name="skip_reading_time" value="1" class="btn btn-outline-primary px-4">
+                                        Skip reading time and unlock assessment
+                                    </button>
+                                @endif
                             </div>
                         </form>
                     </div>

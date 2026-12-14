@@ -28,6 +28,10 @@ class UserController extends Controller
 
         $query = User::with(['department', 'designation', 'roles', 'creator'])->orderBy('id', 'desc');
 
+        if (in_array($request->input('status'), ['active', 'inactive'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+
         // Filter by Keyword (Name, User ID, or Email)
         if ($request->filled('search')) {
             $search = $request->search;
@@ -36,6 +40,11 @@ class UserController extends Controller
                     ->orWhere('corporate_id', 'LIKE', "%$search%")
                     ->orWhere('email', 'LIKE', "%$search%");
             });
+        }
+
+        // Filter by Internal ID
+        if ($request->filled('internal_id')) {
+            $query->where('internal_id', 'LIKE', '%' . $request->input('internal_id') . '%');
         }
 
         // Filter by Department
@@ -53,6 +62,7 @@ class UserController extends Controller
         // You'll need to pass these to the view for the dropdowns
         $departments = Department::all();
         $roles = Role::all();
+        $canManageUserStatus = $this->canManageUserStatus();
 
 
         if ($request->routeIs('employee.allotment')) {
@@ -65,7 +75,8 @@ class UserController extends Controller
         return view('users.index', compact(
             'users',
             'departments',
-            'roles'
+            'roles',
+            'canManageUserStatus'
         ));
     }
 
@@ -92,6 +103,34 @@ class UserController extends Controller
         return auth()->user()->getRoleNames()
             ->map(fn($role) => strtolower(trim($role)))
             ->intersect($allowedRoles)
+            ->isNotEmpty();
+    }
+
+    public function updateStatus(Request $request, User $user)
+    {
+        abort_unless($this->canManageUserStatus(), 403, 'Unauthorized action.');
+
+        $validated = $request->validate([
+            'status' => 'required|in:active,inactive',
+        ]);
+
+        DB::transaction(function () use ($user, $validated) {
+            $user->update($validated);
+
+            if ($validated['status'] === 'inactive') {
+                $user->trainings()->detach();
+                $user->modules()->detach();
+            }
+        });
+
+        return redirect()->back()->with('success', 'User status updated successfully.');
+    }
+
+    private function canManageUserStatus(): bool
+    {
+        return auth()->user()->getRoleNames()
+            ->map(fn ($role) => strtolower(trim($role)))
+            ->intersect(['admin', 'super admin', 'super-admin'])
             ->isNotEmpty();
     }
 
@@ -255,7 +294,7 @@ class UserController extends Controller
 
     private function autoEnrollUserInMatchingTrainings(User $user): void
     {
-        if ((int) $user->is_trainer === 1 || !$user->hasRole('Trainee')) {
+        if ($user->status !== 'active' || (int) $user->is_trainer === 1 || !$user->hasRole('Trainee')) {
             return;
         }
 

@@ -11,8 +11,6 @@
                 ->intersect(['admin', 'super admin', 'super-admin', 'dqa'])
                 ->isNotEmpty();
         @endphp
-
-
         <div class="card mb-3">
             <div class="card-body">
                 <form method="GET" action="{{ route('users.index') }}" class="row">
@@ -23,7 +21,14 @@
                                 placeholder="Enter keyword...">
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
+                        <div class="form-group">
+                            <label>Internal ID</label>
+                            <input type="text" name="internal_id" class="form-control"
+                                value="{{ request('internal_id') }}" placeholder="Enter internal ID...">
+                        </div>
+                    </div>
+                    <div class="col-md-2">
                         <div class="form-group">
                             <label>Department</label>
                             <select name="department_id" class="form-control">
@@ -37,7 +42,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <div class="form-group">
                             <label>Role</label>
                             <select name="role" class="form-control">
@@ -51,10 +56,20 @@
                             </select>
                         </div>
                     </div>
+                    <div class="col-md-2">
+                        <div class="form-group">
+                            <label>Status</label>
+                            <select name="status" class="form-control">
+                                <option value="">All</option>
+                                <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
+                                <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                            </select>
+                        </div>
+                    </div>
                     <div class="col-md-3 d-flex align-items-end">
-                        <div class="form-group w-100">
-                            <button type="submit" class="btn btn-primary btn-block">Filter</button>
-                            <a href="{{ route('users.index') }}" class="btn btn-light btn-block">Reset</a>
+                        <div class="form-group w-100 d-flex">
+                            <button type="submit" class="btn btn-primary flex-fill mr-2">Filter</button>
+                            <a href="{{ route('users.index') }}" class="btn btn-light flex-fill">Reset</a>
                         </div>
                     </div>
                 </form>
@@ -78,6 +93,7 @@
                         <thead>
                             <tr>
                                 <th>Name</th>
+                                <th>Status</th>
                                 <th>Employee ID</th>
                                 <th>Internal ID</th>
                                 <th>Roles</th>
@@ -91,6 +107,20 @@
                             @foreach ($users as $user)
                                 <tr>
                                     <td>{{ $user->name }}</td>
+                                    <td>
+                                        <span class="text-nowrap">{{ ucfirst($user->status) }}
+                                        @if ($canManageUserStatus)
+                                            <form action="{{ route('users.status', $user->id) }}" method="POST" class="d-inline" style="vertical-align: middle;">
+                                                @csrf
+                                                @method('PATCH')
+                                                <select name="status" class="border-0 bg-transparent p-0" style="width: 16px; height: 18px; cursor: pointer; vertical-align: middle;" onchange="this.form.submit()" aria-label="Change status for {{ $user->name }}" title="Change status">
+                                                    <option value="active" {{ $user->status === 'active' ? 'selected' : '' }}>Active</option>
+                                                    <option value="inactive" {{ $user->status === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                                                </select>
+                                            </form>
+                                        @endif
+                                        </span>
+                                    </td>
                                     <td>{{ $user->corporate_id }}</td>
                                     <td>
                                         @if ($user->internal_id)

@@ -17,6 +17,17 @@
                         <form action="{{ route('admin.modules.saveLinks', $module->id) }}" method="POST"
                             id="examConfigForm">
                             @csrf
+                            <div class="form-group mb-4">
+                                <label for="passing_percentage">Required passing percentage</label>
+                                <div class="input-group" style="max-width: 260px;">
+                                    <input type="number" id="passing_percentage" name="passing_percentage"
+                                        class="form-control" min="1" max="100" step="1" required
+                                        value="{{ old('passing_percentage', $module->passing_percentage ?? 60) }}">
+                                    <div class="input-group-append"><span class="input-group-text">%</span></div>
+                                </div>
+                                <small class="form-text text-muted">Employees pass when their score meets or exceeds this percentage.</small>
+                                @error('passing_percentage')<div class="text-danger">{{ $message }}</div>@enderror
+                            </div>
                             <div class="table-responsive">
                                 <table class="table table-bordered table-hover">
                                     <thead class="bg-light">

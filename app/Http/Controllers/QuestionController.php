@@ -270,8 +270,8 @@ class QuestionController extends Controller
         // 4. Calculate Percentage
         $percentage = ($totalQuestions > 0) ? ($correctCount / $totalQuestions) * 100 : 100;
 
-        // Passing criteria (e.g., 80%)
-        $passMark = 60;
+        // Each training sets its own passing threshold.
+        $passMark = (float) $module->passing_percentage;
         $isPassed = $percentage >= $passMark;
 
         // 5. Save the Result to the Database

@@ -180,7 +180,7 @@ class HelpController extends Controller
                             'Click any result to see the question-by-question breakdown (answer given vs. correct answer).',
                         ],
                         'notes' => [
-                            'Pass mark is 60%. Score is based on the training\'s full configured question quota &mdash; a blank/unanswered question counts the same as a wrong one.',
+                            'The passing percentage is configured for each training. Score is based on the training\'s full configured question quota &mdash; a blank/unanswered question counts the same as a wrong one.',
                         ],
                     ],
                     [
@@ -372,7 +372,7 @@ class HelpController extends Controller
                             'Click <strong>Submit Assessment</strong> when done.',
                         ],
                         'notes' => [
-                            '<span class="text-danger"><strong>Important:</strong> pass mark is 60%, and leaving a question blank counts the same as answering it wrong &mdash; always answer everything before submitting.</span>',
+                            '<span class="text-danger"><strong>Important:</strong> each training has its own passing percentage. Leaving a question blank counts the same as answering it wrong &mdash; always answer everything before submitting.</span>',
                         ],
                     ],
                     [

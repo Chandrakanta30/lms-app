@@ -127,6 +127,7 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::get('/exam/list', [UserExamController::class, 'index'])->name('exam.list');
     Route::get('/exams/read/{moduleId}', [QuestionController::class, 'showReadingRoom'])->name('exams.read');
     Route::post('/exams/read/{moduleId}/complete', [QuestionController::class, 'completeReading'])->name('exams.read.complete');
+    Route::post('/exams/read/{moduleId}/documents/{documentId}/complete', [QuestionController::class, 'completeAnnualDocument'])->name('exams.annual-document.complete');
     Route::get('/exams/take/{moduleId}', [QuestionController::class, 'takeExam'])->name('exams.take');
     Route::post('/exams/submit/{moduleId}', [QuestionController::class, 'submitExam'])->name('exams.submit');
     Route::get('/exams/result/{resultId}', [QuestionController::class, 'showResult'])->name('exams.result');

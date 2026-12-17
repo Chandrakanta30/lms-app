@@ -9,6 +9,7 @@ use App\Models\ExamResult;
 use Auth;
 use Illuminate\Http\Request;
 use DB;
+use App\Services\AnnualTrainingDocumentProgress;
 class QuestionController extends Controller
 {
     public function index($moduleId)
@@ -48,7 +49,7 @@ class QuestionController extends Controller
 
     public function showReadingRoom($moduleId)
     {
-        $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
+        $module = TrainingModule::with(['examDocuments', 'documents'])->findOrFail($moduleId);
 
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
@@ -69,41 +70,108 @@ class QuestionController extends Controller
                 ->with('error', 'Your attendance for this classroom training has not been marked by the trainer yet. You cannot access the documents until then.');
         }
 
-        $requiredSeconds = $module->examRequiredReadingSeconds();
-
-        $tracker = DocumentReadTracker::firstOrCreate(
-            [
-                'user_id' => auth()->id(),
-                'training_module_id' => $module->id,
-            ],
-            [
-                'required_seconds' => $requiredSeconds,
-                'started_at' => now(),
-            ]
-        );
-
-        $tracker->required_seconds = max((int) $tracker->required_seconds, $requiredSeconds);
-
-        if (!$tracker->completed_at) {
-            $tracker->started_at = now();
-            $tracker->completed_at = null;
+        $annualProgress = null;
+        $annualNextUnlockAt = null;
+        $annualLatestViews = collect();
+        $readingDocuments = $module->examDocuments;
+        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
+            abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+            $progressService = app(AnnualTrainingDocumentProgress::class);
+            $progressService->unlockEligibleBatch($module, auth()->id());
+            $annualProgress = DB::table('annual_training_document_progress')
+                ->where('user_id', auth()->id())->where('exam_id', $module->id)
+                ->get()->keyBy('document_id');
+            $annualLatestViews = DB::table('annual_training_document_logs')
+                ->where('user_id', auth()->id())->where('exam_id', $module->id)
+                ->where('action', 'opened')->orderByDesc('viewed_at')->get()
+                ->unique('document_id')->keyBy('document_id');
+            $readingDocuments = $module->documents->whereNotNull('reviewed_at')->values();
+            $currentBatch = (int) $annualProgress->max('unlock_day');
+            $batchRows = $annualProgress->where('unlock_day', $currentBatch);
+            if ($batchRows->isNotEmpty() && $batchRows->every(fn ($row) => $row->status === 'completed')) {
+                $latest = $batchRows->max('completed_at');
+                $annualNextUnlockAt = $latest ? \Illuminate\Support\Carbon::parse($latest)->addDay()->startOfDay() : null;
+            }
         }
 
-        $tracker->save();
+        $tracker = null;
+        $remainingSeconds = 0;
+        if ($annualProgress === null) {
+            $requiredSeconds = $module->examRequiredReadingSeconds();
+            $tracker = DocumentReadTracker::firstOrCreate(
+                ['user_id' => auth()->id(), 'training_module_id' => $module->id],
+                ['required_seconds' => $requiredSeconds, 'started_at' => now()]
+            );
+            $tracker->required_seconds = max((int) $tracker->required_seconds, $requiredSeconds);
+            if (!$tracker->completed_at) {
+                $tracker->started_at = now();
+                $tracker->completed_at = null;
+            }
+            $tracker->save();
+            $elapsedSeconds = $tracker->started_at ? $tracker->started_at->diffInSeconds(now()) : 0;
+            $remainingSeconds = max(0, (int) $tracker->required_seconds - $elapsedSeconds);
+        }
 
-        $elapsedSeconds = $tracker->started_at ? $tracker->started_at->diffInSeconds(now()) : 0;
-        $remainingSeconds = max(0, (int) $tracker->required_seconds - $elapsedSeconds);
-
-        return view('exams.read_documents', compact('module', 'tracker', 'remainingSeconds'));
+        return view('exams.read_documents', compact('module', 'tracker', 'remainingSeconds', 'annualProgress', 'annualNextUnlockAt', 'readingDocuments', 'annualLatestViews'));
     }
 
-    public function completeReading($moduleId)
+    public function completeAnnualDocument($moduleId, $documentId)
+    {
+        $module = TrainingModule::with(['examDocuments', 'documents'])->findOrFail($moduleId);
+        abort_unless(app(AnnualTrainingDocumentProgress::class)->isAnnual($module), 404);
+        abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+
+        $document = $module->documents->firstWhere('id', (int) $documentId);
+        abort_unless($document, 404);
+
+        app(AnnualTrainingDocumentProgress::class)->unlockEligibleBatch($module, auth()->id());
+        $progress = DB::table('annual_training_document_progress')->where('user_id', auth()->id())
+            ->where('exam_id', $module->id)->where('document_id', $documentId)->first();
+        abort_unless($progress && $progress->status !== 'locked', 403, 'This document is locked.');
+
+        $wasOpened = DB::table('annual_training_document_logs')->where('user_id', auth()->id())
+            ->where('exam_id', $module->id)->where('document_id', $documentId)
+            ->where('action', 'opened')->exists();
+        abort_unless($wasOpened, 403, 'Open the document before marking it as read.');
+
+        if ($progress->status !== 'completed') {
+            DB::transaction(function () use ($module, $documentId, $progress) {
+                DB::table('annual_training_document_progress')->where('id', $progress->id)->update([
+                    'status' => 'completed', 'completed_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('annual_training_document_logs')->insert([
+                    'user_id' => auth()->id(), 'exam_id' => $module->id, 'document_id' => $documentId,
+                    'action' => 'completed', 'viewed_at' => now(), 'created_at' => now(),
+                ]);
+            });
+        }
+
+        if (app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())) {
+            DocumentReadTracker::updateOrCreate(
+                ['user_id' => auth()->id(), 'training_module_id' => $module->id],
+                ['required_seconds' => $module->examRequiredReadingSeconds(), 'started_at' => now(), 'completed_at' => now()]
+            );
+            return redirect()->route('exams.read', $module->id)->with('success', 'All annual training documents are complete. The final examination is unlocked.');
+        }
+
+        return redirect()->route('exams.read', $module->id)->with('success', 'Document marked as completed.');
+    }
+
+    public function completeReading(Request $request, $moduleId)
     {
         $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
 
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
                 ->with('error', 'This assessment has already ended.');
+        }
+
+        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
+            abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+            if (!app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())) {
+                return redirect()->route('exams.read', $module->id)
+                    ->with('error', 'Complete every assigned document before accessing the final examination.');
+            }
         }
 
         if (!$module->documents()->exists()) {
@@ -155,6 +223,14 @@ class QuestionController extends Controller
         }
 
         $latestResult = $module->latestResultForUser(auth()->id());
+
+        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
+            abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+            if (!app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())) {
+                return redirect()->route('exams.read', $module->id)
+                    ->with('error', 'Complete all assigned annual training documents before taking the examination.');
+            }
+        }
 
         if ($latestResult && !$latestResult->is_passed && !$module->hasUnlockedReassignmentForUser(auth()->id())) {
             return redirect()->route('exam.list')
@@ -215,6 +291,10 @@ class QuestionController extends Controller
 
         $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
 
+        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
+            abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+        }
+
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
                 ->with('error', 'This assessment has already ended.');
@@ -227,6 +307,11 @@ class QuestionController extends Controller
         if ($module->documents()->exists() && (!$tracker || !$tracker->completed_at)) {
             return redirect()->route('exams.read', $module->id)
                 ->with('error', 'Please complete the required document reading before submitting the assessment.');
+        }
+
+        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)
+            && !app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())) {
+            return redirect()->route('exams.read', $module->id)->with('error', 'Complete all assigned annual training documents before submitting the examination.');
         }
 
         if (!$module->documents()->exists() && $module->training_type === 'classroom' && !$this->hasClassroomAttendance($module)) {

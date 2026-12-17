@@ -29,6 +29,10 @@ class DashboardController extends Controller
             default => $this->traineeData($user),
         };
 
+        if ($isAdmin || $isCoordinator) {
+            $data['trainingSummaries'] = $this->buildTrainingSummaries();
+        }
+
         return view('home', array_merge($data, compact(
             'isAdmin',
             'isCoordinator',

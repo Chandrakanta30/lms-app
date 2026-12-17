@@ -1,6 +1,13 @@
 @extends('partials.app')
 
 @section('content')
+    <style>
+        .study-material-list {
+            max-height: 220px;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+    </style>
     <div class="content-wrapper">
 
         {{-- Header Section --}}
@@ -70,7 +77,7 @@
                         
                     @endphp
 
-                <div class="col-md-6 col-lg-4 grid-margin stretch-card">
+                <div class="col-md-6 col-lg-4 grid-margin stretch-card" style="margin-bottom: 1.5rem;">
 
                     <div class="card shadow-sm border-0 h-100">
 
@@ -137,7 +144,8 @@
                                 Study Material
                             </h6>
 
-                            <ul class="list-unstyled mb-4">
+                            <div class="study-material-list mb-4">
+                            <ul class="list-unstyled mb-0">
 
                                 @forelse ($module->examDocuments as $doc)
                                     @php
@@ -148,7 +156,7 @@
 
                                         <a href="javascript:void(0)"
                                             onclick="openDocument(
-                                '{{ route('documents.view', ['id' => $doc->id, 'secure' => 1]) }}',
+                                            '{{ route('documents.view', ['id' => $doc->id, 'secure' => 1, 'module_id' => $module->id]) }}',
                                 '{{ $extension }}'
                             )"
                                             class="text-dark small text-decoration-none">
@@ -177,6 +185,7 @@
                                 @endforelse
 
                             </ul>
+                            </div>
 
                             {{-- Action Buttons --}}
                             <div class="mt-auto">

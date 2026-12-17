@@ -254,11 +254,31 @@ class TrainingSessionController extends Controller
     }
 
 
-    public function userReport(User $user)
+    public function userReport(Request $request, User $user)
     {
+        $request->validate([
+            'sop_id' => 'nullable|integer|exists:master_documents,id',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+        ]);
+
+        $sopOptions = \App\Models\MasterDocument::query()
+            ->where('doc_type', 'SOP')
+            ->whereHas('modules.users', fn ($query) => $query->where('users.id', $user->id))
+            ->orderBy('doc_name')
+            ->get(['id', 'doc_name', 'doc_number']);
+
         $sessions = TrainingUser::query()
             ->with(['module.trainers', 'module.documents', 'user.department', 'user.designation', 'approver'])
             ->where('user_id', $user->id)
+            ->when($request->filled('sop_id'), function ($query) use ($request) {
+                $query->whereHas('module.documents', function ($documentQuery) use ($request) {
+                    $documentQuery->where('master_documents.id', $request->integer('sop_id'))
+                        ->where('master_documents.doc_type', 'SOP');
+                });
+            })
+            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('start_date', '>=', $request->input('date_from')))
+            ->when($request->filled('date_to'), fn ($query) => $query->whereDate('start_date', '<=', $request->input('date_to')))
             ->orderBy('training_user.id', 'asc')
             ->get()
             ->map(function (TrainingUser $assignment) {
@@ -321,7 +341,23 @@ class TrainingSessionController extends Controller
             ->filter(fn (TrainingUser $assignment) => $assignment->status === 'passed')
             ->values();
 
-        return view('training_sessions.user_report', compact('user', 'sessions'));
+        if ($request->filled('sop_id')) {
+            $sessions->each(function (TrainingUser $assignment) use ($request) {
+                $assignment->module->setRelation(
+                    'documents',
+                    $assignment->module->documents->where('id', $request->integer('sop_id'))->values()
+                );
+            });
+        }
+
+        return view('training_sessions.user_report', [
+            'user' => $user,
+            'sessions' => $sessions,
+            'sopOptions' => $sopOptions,
+            'selectedSop' => $request->input('sop_id'),
+            'dateFrom' => $request->input('date_from'),
+            'dateTo' => $request->input('date_to'),
+        ]);
     }
 
     private function trainingDocumentNames(TrainingUser $assignment): array

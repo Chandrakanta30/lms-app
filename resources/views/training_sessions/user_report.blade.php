@@ -3,6 +3,36 @@
 @section('content')
     <div class="content-wrapper">
         <div class="container">
+            <form method="GET" action="{{ route('user.training.card', $user->id) }}"
+                class="card card-body mb-3 d-print-none">
+                <div class="row align-items-end">
+                    <div class="col-md-4 mb-2">
+                        <label for="sop_id">SOP</label>
+                        <select name="sop_id" id="sop_id" class="form-control">
+                            <option value="">All SOPs</option>
+                            @foreach ($sopOptions as $sop)
+                                <option value="{{ $sop->id }}" @selected((string) $selectedSop === (string) $sop->id)>
+                                    {{ $sop->doc_name }}{{ $sop->doc_number ? ' - ' . $sop->doc_number : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label for="date_from">From date</label>
+                        <input type="date" name="date_from" id="date_from" class="form-control"
+                            value="{{ $dateFrom }}">
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label for="date_to">To date</label>
+                        <input type="date" name="date_to" id="date_to" class="form-control"
+                            value="{{ $dateTo }}">
+                    </div>
+                    <div class="col-md-2 mb-2 d-flex">
+                        <button type="submit" class="btn btn-primary mr-2">Filter</button>
+                        <a href="{{ route('user.training.card', $user->id) }}" class="btn btn-light">Clear</a>
+                    </div>
+                </div>
+            </form>
             <div class="d-print-none mb-3 text-right">
                 <button onclick="window.print()" class="btn btn-dark">
                     <i class="mdi mdi-printer"></i> Print Training Card
@@ -23,7 +53,6 @@
                 <div class="card p-4 border-dark shadow-none training-card-page {{ $pageIndex > 0 ? 'training-card-page--continued' : '' }}"
                     style="min-height: 29.7cm; {{ $pageIndex > 0 ? 'page-break-before: always;' : '' }}">
                     <div class="card-body">
-                        @if ($pageIndex === 0)
                             <div class="training-card-header mb-4 border border-dark">
 
 
@@ -60,18 +89,16 @@
                                 <div class="col-12 py-2"><strong>EMPLOYEE CODE:</strong>
                                     {{ $user->emp_code ?? ($user->corporate_id ?? '________') }}</div>
                             </div>
-                        @endif
-
                         <div class="table-responsive">
                             <table class="table table-bordered border-dark mb-0">
                                 <thead class="bg-light">
                                     <tr>
-                                        <th width="5%">S.No.</th>
-                                        <th width="18%">Date</th>
-                                        <th width="30%">Topic</th>
-                                        <th width="16%">Type of training</th>
+                                        <th width="8%">S.No.</th>
+                                        <th width="14%">Date</th>
+                                        <th width="25%">Topic</th>
+                                        <th width="17%">Type of training</th>
                                         <th width="18%">Name of the Trainer</th>
-                                        <th width="13%">signature of the trainer</th>
+                                        <th width="18%">Signature of the Trainer</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -184,12 +211,12 @@
                                 <table class="table table-bordered border-dark mb-0">
                                     <thead class="bg-light">
                                         <tr>
-                                            <th width="5%">S.No.</th>
-                                            <th width="18%">Date</th>
-                                            <th width="30%">Topic</th>
-                                            <th width="16%">Type of training</th>
+                                            <th width="8%">S.No.</th>
+                                            <th width="14%">Date</th>
+                                            <th width="25%">Topic</th>
+                                            <th width="17%">Type of training</th>
                                             <th width="18%">Name of the Trainer</th>
-                                            <th width="13%">signature of the trainer</th>
+                                            <th width="18%">Signature of the Trainer</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -293,37 +320,154 @@
             }
 
             @media print {
+                @page {
+                    size: A4 portrait;
+                    margin: 5mm;
+                }
+
+                html,
                 body {
-                    background: white !important;
-                }
-
-                .content-wrapper {
-                    padding: 0 !important;
+                    width: 100% !important;
                     margin: 0 !important;
+                    padding: 0 !important;
+                    background: #fff !important;
                 }
 
-                .card {
-                    border: none !important;
+                /* The app shell reserves space for the sidebar even when it is hidden. */
+                .layout-wrapper,
+                .layout-container,
+                .layout-page,
+                .content-wrapper {
+                    display: block !important;
+                    width: 100% !important;
+                    max-width: none !important;
+                    min-width: 0 !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    transform: none !important;
+                }
+
+                .container,
+                .container-xxl {
+                    width: 100% !important;
+                    max-width: none !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
                 }
 
                 .sidebar,
+                .layout-menu,
                 .navbar,
+                .layout-navbar,
                 .footer,
+                .back-button-row,
                 .d-print-none {
                     display: none !important;
                 }
 
-                table {
-                    border-collapse: collapse !important;
+                .training-card-page {
+                    box-sizing: border-box !important;
+                    width: 100% !important;
+                    max-width: none !important;
+                    min-height: 0 !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    border: 0 !important;
+                    box-shadow: none !important;
+                    break-after: page;
+                    page-break-after: always;
                 }
 
-                th,
-                td {
-                    border: 1px solid black !important;
+                .training-card-page:last-child {
+                    break-after: auto;
+                    page-break-after: auto;
+                }
+
+                .training-card-page .card-body {
+                    width: 100% !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+
+                .training-card-header {
+                    box-sizing: border-box !important;
+                    width: 100% !important;
+                    height: 30mm !important;
+                    min-height: 30mm !important;
+                    margin: 0 0 5mm !important;
+                }
+
+                .training-card-header__cell {
+                    box-sizing: border-box !important;
+                    height: 30mm !important;
+                    min-height: 30mm !important;
+                    padding: 2mm 3mm !important;
+                }
+
+                .training-card-header__cell--left,
+                .training-card-header__cell--right {
+                    flex-basis: 25% !important;
+                }
+
+                .training-card-header__cell--center {
+                    flex-basis: 50% !important;
+                }
+
+                .training-card-header__logo {
+                    width: 22mm !important;
+                    height: 22mm !important;
+                    max-width: 100% !important;
+                    object-fit: contain !important;
+                }
+
+                .training-card-header h3 {
+                    font-size: 16pt !important;
+                    line-height: 1.2 !important;
+                }
+
+                .table-responsive {
+                    width: 100% !important;
+                    overflow: visible !important;
+                }
+
+                .training-card-page table {
+                    width: 100% !important;
+                    table-layout: fixed;
+                    border-collapse: collapse !important;
+                    font-size: 9pt !important;
+                }
+
+                .training-card-page thead {
+                    display: table-header-group;
+                }
+
+                .training-card-page tr {
+                    break-inside: avoid;
+                    page-break-inside: avoid;
+                }
+
+                .training-card-page th,
+                .training-card-page td {
+                    padding: 4px 5px !important;
+                    overflow-wrap: normal;
+                    word-break: normal;
+                    color: #000 !important;
+                    border: 1px solid #000 !important;
                     -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
+                }
+
+                .training-card-page tbody tr[style*="height"] {
+                    height: 27px !important;
+                }
+
+                .training-card-header {
+                    break-inside: avoid;
+                    page-break-inside: avoid;
                 }
 
                 .training-card-page--continued {
+                    break-before: page;
                     page-break-before: always;
                 }
             }

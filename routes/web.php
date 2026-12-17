@@ -51,6 +51,8 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/dashboard/training-summary', [DashboardController::class, 'trainingSummary'])
         ->name('dashboard.training-summary');
+    Route::get('/dashboard/refresher/{module}/document-tracking', [DashboardController::class, 'refresherDocumentTracking'])
+        ->name('dashboard.refresher-document-tracking');
 
     Route::get('/help', [HelpController::class, 'index'])->name('help.index');
 

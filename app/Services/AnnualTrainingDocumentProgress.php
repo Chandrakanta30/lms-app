@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\TrainingModule;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class AnnualTrainingDocumentProgress
@@ -12,6 +13,64 @@ class AnnualTrainingDocumentProgress
     public function isAnnual(TrainingModule $module): bool
     {
         return (string) $module->is_anuual === '1' || !empty($module->annual_parent_id);
+    }
+
+    /** Read current refresher document progress for the dashboard without creating progress rows. */
+    public function dashboardSummary(?int $moduleId = null): Collection
+    {
+        $modules = TrainingModule::query()
+            ->where('is_anuual', '1')
+            ->whereNotNull('annual_parent_id')
+            ->whereHas('trainees')
+            ->with([
+                'documents' => fn ($query) => $query->whereNotNull('master_documents.reviewed_at')
+                    ->orderBy('master_documents.doc_name'),
+                'trainees' => fn ($query) => $query->select('users.id', 'users.name')->orderBy('users.name'),
+            ])
+            ->orderByDesc('start_date')
+            ->when($moduleId, fn ($query) => $query->whereKey($moduleId))
+            ->get(['id', 'name', 'start_date', 'annual_parent_id', 'is_anuual']);
+
+        if ($modules->isEmpty()) {
+            return collect();
+        }
+
+        $progressByAssignment = DB::table('annual_training_document_progress')
+            ->whereIn('exam_id', $modules->pluck('id'))
+            ->get(['exam_id', 'user_id', 'document_id', 'status'])
+            ->groupBy(fn ($row) => $row->exam_id . ':' . $row->user_id);
+
+        return $modules->map(function (TrainingModule $module) use ($progressByAssignment) {
+            $documents = $module->documents;
+
+            $employees = $module->trainees->map(function ($employee) use ($module, $documents, $progressByAssignment) {
+                $progress = $progressByAssignment->get($module->id . ':' . $employee->id, collect())->keyBy('document_id');
+                $documentStatuses = $documents->map(function ($document) use ($progress) {
+                    $status = $progress->get($document->id)->status ?? 'pending';
+
+                    return (object) [
+                        'name' => $document->doc_name,
+                        'status' => $status === 'completed' ? 'completed' : 'pending',
+                    ];
+                });
+
+                return (object) [
+                    'id' => $employee->id,
+                    'name' => $employee->name,
+                    'total' => $documents->count(),
+                    'completed' => $documentStatuses->where('status', 'completed')->count(),
+                    'pending' => $documentStatuses->where('status', 'pending')->count(),
+                    'documents' => $documentStatuses,
+                ];
+            });
+
+            return (object) [
+                'id' => $module->id,
+                'name' => $module->name,
+                'start_date' => $module->start_date,
+                'employees' => $employees,
+            ];
+        });
     }
 
     /** Seed progress from the existing employee assignment and linked documents. */

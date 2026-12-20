@@ -475,7 +475,13 @@ class QuestionController extends Controller
 
         // 7. Redirect to the result view
         return redirect()->route('exams.result', $result->id)
-            ->with($isPassed ? 'success' : 'error', $isPassed ? 'Congratulations!' : 'Please try again.');
+            ->with(
+                $isPassed ? 'success' : 'error',
+                $isPassed
+                    ? 'Congratulations! You passed the assessment.'
+                    : 'You did not pass this attempt. Your score was ' . round($percentage)
+                        . '%; the passing score is ' . round($passMark) . '%. Please review the training material before retrying.'
+            );
     }
 
     private function hasClassroomAttendance(TrainingModule $module): bool

@@ -322,10 +322,16 @@ class UserController extends Controller
 
         $syncData = [];
         foreach ($matchingTrainings as $training) {
+            $assessmentId = DB::table('training_user')
+                ->where('training_module_id', $training->id)
+                ->where('user_id', $user->id)
+                ->value('assessment_id');
+
             $syncData[$training->id] = [
                 'status' => 'pending',
                 'start_date' => null,
                 'end_date' => null,
+                'assessment_id' => $assessmentId ?: app(\App\Services\AssessmentAttemptService::class)->newAssessmentId(),
             ];
         }
 

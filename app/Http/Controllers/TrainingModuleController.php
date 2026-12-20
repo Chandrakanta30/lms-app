@@ -581,10 +581,16 @@ class TrainingModuleController extends Controller
 
         $syncData = [];
         foreach ($matchingUserIds as $userId) {
+            $assessmentId = DB::table('training_user')
+                ->where('training_module_id', $training->id)
+                ->where('user_id', $userId)
+                ->value('assessment_id');
+
             $syncData[$userId] = [
                 'status' => 'pending',
                 'start_date' => $training->start_date,
                 'end_date' => $training->end_date,
+                'assessment_id' => $assessmentId ?: app(\App\Services\AssessmentAttemptService::class)->newAssessmentId(),
             ];
         }
 
@@ -1051,6 +1057,9 @@ class TrainingModuleController extends Controller
                         'start_date' => $userData['start_date'],
                         'end_date' => $userData['end_date'],
                         'status' => 'pending',
+                        'assessment_id' => \Illuminate\Support\Facades\DB::table('training_user')
+                            ->where('training_module_id', $module->id)->where('user_id', $userData['user_id'])->value('assessment_id')
+                            ?: app(\App\Services\AssessmentAttemptService::class)->newAssessmentId(),
                     ];
                 }
             }

@@ -212,10 +212,10 @@
                                         Re-Attempt
 
                                     </a>
-                                @elseif(($module->assessment_state ?? null) === 'waiting_reassign')
+                                @elseif(($module->assessment_state ?? null) === 'failed')
                                     <button class="btn btn-outline-danger btn-block" disabled>
 
-                                        Awaiting Re-Assignment
+                                        Failed - Attempts Complete
 
                                     </button>
                                 @else

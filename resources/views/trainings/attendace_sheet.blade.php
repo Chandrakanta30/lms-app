@@ -289,6 +289,13 @@
 
                     Object.keys(attendanceMap).forEach(function(userId) {
 
+                        // Include trainees marked on earlier pages in this submission.
+                        var listedUserInput = document.createElement('input');
+                        listedUserInput.type = 'hidden';
+                        listedUserInput.name = 'listed_user_ids[]';
+                        listedUserInput.value = userId;
+                        container.appendChild(listedUserInput);
+
                         var attendanceInput = document.createElement('input');
 
                         attendanceInput.type = 'hidden';

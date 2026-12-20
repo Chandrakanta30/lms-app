@@ -6,6 +6,7 @@ use App\Models\DocumentReadTracker;
 use App\Models\TrainingModule;
 use App\Models\TrainingSessions;
 use App\Models\ExamResult;
+use \App\Models\MasterQuestion;
 use Auth;
 use Illuminate\Http\Request;
 use DB;
@@ -88,7 +89,7 @@ class QuestionController extends Controller
             $readingDocuments = $module->documents->whereNotNull('reviewed_at')->values();
             $currentBatch = (int) $annualProgress->max('unlock_day');
             $batchRows = $annualProgress->where('unlock_day', $currentBatch);
-            if ($batchRows->isNotEmpty() && $batchRows->every(fn ($row) => $row->status === 'completed')) {
+            if ($batchRows->isNotEmpty() && $batchRows->every(fn($row) => $row->status === 'completed')) {
                 $latest = $batchRows->max('completed_at');
                 $annualNextUnlockAt = $latest ? \Illuminate\Support\Carbon::parse($latest)->addDay()->startOfDay() : null;
             }
@@ -137,11 +138,17 @@ class QuestionController extends Controller
         if ($progress->status !== 'completed') {
             DB::transaction(function () use ($module, $documentId, $progress) {
                 DB::table('annual_training_document_progress')->where('id', $progress->id)->update([
-                    'status' => 'completed', 'completed_at' => now(), 'updated_at' => now(),
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                    'updated_at' => now(),
                 ]);
                 DB::table('annual_training_document_logs')->insert([
-                    'user_id' => auth()->id(), 'exam_id' => $module->id, 'document_id' => $documentId,
-                    'action' => 'completed', 'viewed_at' => now(), 'created_at' => now(),
+                    'user_id' => auth()->id(),
+                    'exam_id' => $module->id,
+                    'document_id' => $documentId,
+                    'action' => 'completed',
+                    'viewed_at' => now(),
+                    'created_at' => now(),
                 ]);
             });
         }
@@ -222,7 +229,10 @@ class QuestionController extends Controller
                 ->with('error', 'This assessment has already ended.');
         }
 
-        $latestResult = $module->latestResultForUser(auth()->id());
+        $assignment = $module->currentAssignmentForUser(auth()->id());
+        $latestResult = $assignment?->assessment_id
+            ? ExamResult::where('user_id', auth()->id())->where('training_module_id', $module->id)->where('assessment_id', $assignment->assessment_id)->latest('created_at')->first()
+            : null;
 
         if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
             abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
@@ -232,9 +242,12 @@ class QuestionController extends Controller
             }
         }
 
-        if ($latestResult && !$latestResult->is_passed && !$module->hasUnlockedReassignmentForUser(auth()->id())) {
+        $currentAttemptCount = $assignment && $assignment->assessment_id
+            ? app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id)
+            : 0;
+        if ($assignment && (($latestResult && $latestResult->is_passed) || $currentAttemptCount >= 3)) {
             return redirect()->route('exam.list')
-                ->with('error', 'This failed assessment is waiting for reassignment before it can be attempted again.');
+                ->with('error', 'No assessment attempts remain for this assignment.');
         }
 
         $tracker = DocumentReadTracker::where('user_id', auth()->id())
@@ -260,9 +273,10 @@ class QuestionController extends Controller
             }
 
             // Pick random questions from the Master Pool of this document
-            $randomQuestions = \App\Models\MasterQuestion::where('master_document_id', $doc->id)
+            $randomQuestions = MasterQuestion::where('master_document_id', $doc->id)
                 ->inRandomOrder()
                 ->limit($quota)
+                
                 ->get();
 
             $examPaper = $examPaper->concat($randomQuestions);
@@ -309,8 +323,10 @@ class QuestionController extends Controller
                 ->with('error', 'Please complete the required document reading before submitting the assessment.');
         }
 
-        if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)
-            && !app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())) {
+        if (
+            app(AnnualTrainingDocumentProgress::class)->isAnnual($module)
+            && !app(AnnualTrainingDocumentProgress::class)->allCompleted($module, auth()->id())
+        ) {
             return redirect()->route('exams.read', $module->id)->with('error', 'Complete all assigned annual training documents before submitting the examination.');
         }
 
@@ -327,7 +343,7 @@ class QuestionController extends Controller
 
         // 2. Fetch only the questions that were in the user's exam paper
         // This ensures we grade against the correct pool
-        $questions = \App\Models\MasterQuestion::whereIn('id', $questionIds)->get();
+        $questions = MasterQuestion::whereIn('id', $questionIds)->get();
 
         $totalQuestions = !empty($storedQuestionIds) ? count($storedQuestionIds) : $questions->count();
 
@@ -359,21 +375,79 @@ class QuestionController extends Controller
         $passMark = (float) $module->passing_percentage;
         $isPassed = $percentage >= $passMark;
 
-        // 5. Save the Result to the Database
-        $result = \App\Models\ExamResult::create([
-            'user_id' => auth()->id(),
-            'training_module_id' => $module->id,
-            'total_questions_attempted' => $totalQuestions,
-            'correct_answers' => $correctCount,
-            'percentage' => $percentage,
-            'is_passed' => $isPassed,
-            'details' => $details,
-        ]);
+        // Serialize submissions on the assignment row so simultaneous requests cannot exceed three attempts.
+        $result = DB::transaction(function () use ($module, $isPassed, $totalQuestions, $correctCount, $percentage, $details) {
+            $assignment = DB::table('training_user')
+                ->where('training_module_id', $module->id)
+                ->where('user_id', auth()->id())
+                ->lockForUpdate()
+                ->first();
+
+            if (!$assignment)
+                abort(403);
+            if (!$assignment->assessment_id) {
+                $assessmentId = app(\App\Services\AssessmentAttemptService::class)->newAssessmentId();
+                DB::table('training_user')->where('id', $assignment->id)->update(['assessment_id' => $assessmentId]);
+                $assignment->assessment_id = $assessmentId;
+            }
+            $attempts = app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id);
+            if ($attempts >= 3 || DB::table('exam_results')->where('assessment_id', $assignment->assessment_id)->where('is_passed', true)->exists()) {
+                abort(403, 'No assessment attempts remain for this assignment.');
+            }
+
+            $result = ExamResult::create([
+                'user_id' => auth()->id(),
+                'training_module_id' => $module->id,
+                'assessment_id' => $assignment->assessment_id,
+                'total_questions_attempted' => $totalQuestions,
+                'correct_answers' => $correctCount,
+                'percentage' => $percentage,
+                'is_passed' => $isPassed,
+                'details' => $details,
+            ]);
+
+            if (!$isPassed && $attempts === 2) {
+                $guard = config('auth.defaults.guard', 'web');
+                $coordinatorRoleIds = \Spatie\Permission\Models\Role::query()
+                    ->where('guard_name', $guard)
+                    ->get(['id', 'name'])
+                    ->filter(function ($role) {
+                        $normalizedName = preg_replace('/[^a-z0-9]/', '', strtolower($role->name));
+
+                        return in_array($normalizedName, [
+                            'admin',
+                            'superadmin',
+                            'coordinator',
+                            'cooridator',
+                            'trainingcoordinator',
+                            'trainingcooridator',
+                        ], true);
+                    })
+                    ->pluck('id');
+
+                $coordinators = $coordinatorRoleIds->isEmpty()
+                    ? collect()
+                    : \App\Models\User::whereHas('roles', function ($query) use ($coordinatorRoleIds) {
+                        $query->whereIn('roles.id', $coordinatorRoleIds);
+                    })->get();
+
+                foreach ($coordinators as $coordinator) {
+                    \App\Models\Notification::create([
+                        'user_id' => $coordinator->id,
+                        'title' => 'Training Assessment Failed',
+                        'message' => auth()->user()->name . ' failed all three attempts for ' . $module->name . '.',
+                        'type' => 'training_assessment_failed',
+                        'training_id' => $module->id,
+                    ]);
+                }
+            }
+
+            return $result;
+        });
 
         if ($module->trainees()->where('users.id', auth()->id())->exists()) {
             $module->syncTrainingStatusForUser(auth()->user());
         }
-
 
         // 6. Log a Training Card entry for self-training passes (no trainer to log attendance for them)
         if ($module->training_type === 'self_training' && $isPassed) {

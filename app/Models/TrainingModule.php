@@ -186,7 +186,7 @@ class TrainingModule extends Model
     public function trainees()
     {
         return $this->belongsToMany(User::class, 'training_user', 'training_module_id', 'user_id')
-            ->withPivot('status', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id')
+            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id')
             ->withTimestamps();
     }
 
@@ -216,7 +216,7 @@ class TrainingModule extends Model
     public function users()
     {
         return $this->belongsToMany(User::class, 'training_user', 'training_module_id', 'user_id')
-            ->withPivot('status', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration_minutes', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id');
+            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration_minutes', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id');
     }
 
     public function resolveTrainingStatusForUser(User|int $user): string
@@ -229,29 +229,19 @@ class TrainingModule extends Model
             return 'pending';
         }
 
-        $latestResult = $this->latestResultForUser($userId);
-
-        if ($assignment->reassigned_at) {
-            $reassignedAt = Carbon::parse($assignment->reassigned_at);
-
-            if ($latestResult && $latestResult->created_at && Carbon::parse($latestResult->created_at)->gt($reassignedAt)) {
-                return $latestResult->is_passed ? 'passed' : 'failed';
-            }
-
-            return 'pending';
-        }
+        $currentResults = $assignment->assessment_id
+            ? $this->examResults()->where('user_id', $userId)->where('assessment_id', $assignment->assessment_id)
+            : null;
+        $latestResult = $currentResults?->latest('created_at')->first();
+        if ($latestResult?->is_passed) return 'passed';
+        if ($currentResults && $currentResults->count() >= 3) return 'failed';
+        if ($assignment->reassigned_at && !$latestResult) return 'pending';
 
         if (in_array($assignment->status ?? null, ['passed', 'failed'], true)) {
             return $assignment->status;
         }
 
-        if ($latestResult && $latestResult->is_passed) {
-            return 'passed';
-        }
-
-        if ($latestResult && !$latestResult->is_passed) {
-            return 'failed';
-        }
+        if ($latestResult && !$latestResult->is_passed) return 'not_completed';
 
         $deadline = $this->trainingDeadlineForAssignment($assignment);
 

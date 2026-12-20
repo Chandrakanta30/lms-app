@@ -30,6 +30,14 @@ class UserExamController extends Controller
             ->keyBy('training_module_id');
 
         $modules->each(function ($module) use ($trackerMap) {
+            $assignment = $module->currentAssignmentForUser(auth()->id());
+            $latestResult = $assignment?->assessment_id
+                ? $module->examResults()->where('user_id', auth()->id())->where('assessment_id', $assignment->assessment_id)->latest('created_at')->first()
+                : null;
+            $attemptCount = $assignment?->assessment_id
+                ? app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id)
+                : 0;
+            $module->setRelation('latestResult', $latestResult);
             $requiredSeconds = $module->examRequiredReadingSeconds();
             $tracker = $trackerMap->get($module->id);
 
@@ -44,20 +52,20 @@ class UserExamController extends Controller
 
             $module->setRelation('readTracker', $tracker);
             $module->reading_completed = $module->documents->isEmpty() || !is_null($tracker->completed_at);
-            $module->reassignment_unlocked = $module->hasUnlockedReassignmentForUser(auth()->id());
+            $module->reassignment_unlocked = $attemptCount < 3 && (!$latestResult || !$latestResult->is_passed);
 
-            if ($module->isExpired()) {
+            if ($latestResult?->is_passed) {
+                $module->assessment_state = 'completed';
+            } elseif ($attemptCount >= 3) {
+                $module->assessment_state = 'failed';
+            } elseif ($module->isExpired()) {
                 $module->assessment_state = 'expired';
             } elseif (!$module->reading_completed) {
                 $module->assessment_state = 'read_documents';
-            } elseif (!$module->latestResult) {
-                $module->assessment_state = 'take_exam';
-            } elseif ($module->latestResult->is_passed) {
-                $module->assessment_state = 'completed';
-            } elseif ($module->reassignment_unlocked) {
+            } elseif ($latestResult && !$latestResult->is_passed) {
                 $module->assessment_state = 'retake_exam';
             } else {
-                $module->assessment_state = 'waiting_reassign';
+                $module->assessment_state = 'take_exam';
             }
         });
     

@@ -80,8 +80,6 @@ class TrainingSessionController extends Controller
                 }
 
                 $assignment->status = $statusCache[$cacheKey];
-                $assignment->status_label = $this->formatTrainingStatusLabel($assignment->status);
-                $assignment->status_class = $this->formatTrainingStatusClass($assignment->status);
                 $firstTrainer = $module && $module->trainers ? $module->trainers->first() : null;
                 $assignment->trainer_name = $firstTrainer ? $firstTrainer->name : 'N/A';
                 $assignment->is_self_training = $module
@@ -98,9 +96,24 @@ class TrainingSessionController extends Controller
                 $assignment->latest_exam_result = $module && $user
                     ? $module->examResults()
                         ->where('user_id', $user->id)
+                        ->where('assessment_id', $assignment->assessment_id)
                         ->latest('created_at')
                         ->first()
                     : null;   
+                $attemptCount = $assignment->assessment_id
+                    ? app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id)
+                    : 0;
+                $hasPassedAttempt = $module && $user
+                    ? $module->examResults()
+                        ->where('user_id', $user->id)
+                        ->where('is_passed', true)
+                        ->exists()
+                    : false;
+                $assignment->display_status = $hasPassedAttempt
+                    ? 'passed'
+                    : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending'));
+                $assignment->status_label = $this->formatTrainingStatusLabel($assignment->display_status);
+                $assignment->status_class = $this->formatTrainingStatusClass($assignment->display_status);
                 $assignment->reassignment_note = $assignment->reassignment_note
                     ?: $this->buildReassignmentNote($assignment);
                 $deadlinePassed = $module && (
@@ -108,10 +121,12 @@ class TrainingSessionController extends Controller
                     || $module->hasAssignmentDeadlinePassed($assignment)
                 );
                 $noExamAttempt = !$assignment->latest_exam_result;
-                $assignment->can_reassign = (
-                    $assignment->status === 'failed'
-                    || ($deadlinePassed && $noExamAttempt)
-                )
+                $assignment->can_reassign = ((!$hasPassedAttempt
+                    && $assignment->latest_exam_result
+                    && !$assignment->latest_exam_result->is_passed
+                    && $attemptCount > 0
+                    && $attemptCount < 3)
+                    || ($deadlinePassed && $noExamAttempt))
                     && $module
                     && (
                         !$assignment->reassigned_at
@@ -144,7 +159,7 @@ class TrainingSessionController extends Controller
             }
 
             $assignmentCollection = $assignmentCollection
-                ->filter(fn (TrainingUser $assignment) => $assignment->status === $selectedStatus)
+                ->filter(fn (TrainingUser $assignment) => ($assignment->display_status ?? $assignment->status) === $selectedStatus)
                 ->values();
 
             $perPage = 15;
@@ -232,15 +247,17 @@ class TrainingSessionController extends Controller
         );
 
         if ($module && $user) {
+            $existingAssignment = TrainingUser::where('user_id', $user->id)
+                ->where('training_module_id', $module->id)
+                ->first();
             TrainingUser::updateOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'training_module_id' => $module->id,
-                ],
+                ['user_id' => $user->id, 'training_module_id' => $module->id],
                 [
                     'start_date' => $module->start_date ?? $request->training_date,
                     'end_date' => $module->end_date ?? $request->training_date,
                     'status' => $module->syncTrainingStatusForUser($user),
+                    'assessment_id' => $existingAssignment?->assessment_id
+                        ?: app(\App\Services\AssessmentAttemptService::class)->newAssessmentId(),
                 ]
             );
         }
@@ -301,9 +318,24 @@ class TrainingSessionController extends Controller
                 $assignment->latest_exam_result = $assignment->module
                     ? $assignment->module->examResults()
                         ->where('user_id', $assignment->user_id)
+                        ->where('assessment_id', $assignment->assessment_id)
                         ->latest('created_at')
                         ->first()
                     : null;
+                $attemptCount = $assignment->assessment_id
+                    ? app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id)
+                    : 0;
+                $hasPassedAttempt = $assignment->module
+                    ? $assignment->module->examResults()
+                        ->where('user_id', $assignment->user_id)
+                        ->where('is_passed', true)
+                        ->exists()
+                    : false;
+                $assignment->display_status = $hasPassedAttempt
+                    ? 'passed'
+                    : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending'));
+                $assignment->status_label = $this->formatTrainingStatusLabel($assignment->display_status);
+                $assignment->status_class = $this->formatTrainingStatusClass($assignment->display_status);
                 $assignment->reassignment_note = $assignment->reassignment_note
                     ?: $this->buildReassignmentNote($assignment);
                 $deadlinePassed = $assignment->module
@@ -312,14 +344,16 @@ class TrainingSessionController extends Controller
                         || $assignment->module->hasAssignmentDeadlinePassed($assignment)
                     );
                 $noExamAttempt = !$assignment->latest_exam_result;
-                $assignment->can_reassign = (
-                    $assignment->status === 'failed'
-                    || ($deadlinePassed && $noExamAttempt)
-                )
+                $assignment->can_reassign = ((!$hasPassedAttempt
+                    && $assignment->latest_exam_result
+                    && !$assignment->latest_exam_result->is_passed
+                    && $attemptCount > 0
+                    && $attemptCount < 3)
+                    || ($deadlinePassed && $noExamAttempt))
                     && $assignment->module
                     && (
                         !$assignment->reassigned_at
-                        || $assignment->module->hasAssignmentDeadlinePassed($assignment)
+                        || $deadlinePassed
                         || (
                             $assignment->latest_exam_result
                             && $assignment->latest_exam_result->created_at
@@ -538,8 +572,13 @@ class TrainingSessionController extends Controller
         $currentAssignmentUpdatedAt = now();
 
         DB::transaction(function () use ($assignment, $user, $module, $targetTraining, $scope, $reassignmentNote, $currentAssignmentUpdatedAt) {
+            $lockedAssignment = TrainingUser::whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAssignment->assessment_id
+                && app(\App\Services\AssessmentAttemptService::class)->attemptCount($lockedAssignment->assessment_id) >= 3) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['assignment' => 'This training has used all three assessment attempts and cannot be reassigned.']);
+            }
             if ($scope === 'same') {
-                $assignment->update([
+                $lockedAssignment->update([
                     'status' => 'pending',
                     'reassigned_at' => $currentAssignmentUpdatedAt,
                     'reassignment_mode' => $scope,
@@ -550,13 +589,12 @@ class TrainingSessionController extends Controller
                 return;
             }
 
+            $assessmentId = app(\App\Services\AssessmentAttemptService::class)->newAssessmentId();
             TrainingUser::updateOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'training_module_id' => $targetTraining->id,
-                ],
+                ['user_id' => $user->id, 'training_module_id' => $targetTraining->id],
                 [
                     'status' => 'pending',
+                    'assessment_id' => $assessmentId,
                     'start_date' => $targetTraining->start_date ?? $module->start_date ?? now()->toDateString(),
                     'end_date' => $targetTraining->end_date ?? $module->end_date ?? now()->toDateString(),
                     'reassigned_at' => $currentAssignmentUpdatedAt,
@@ -661,6 +699,8 @@ class TrainingSessionController extends Controller
         return match ($status) {
             'passed' => 'Passed',
             'failed' => 'Failed',
+            'not_completed' => 'Not Completed',
+            'pending' => 'Pending',
             default => 'Pending',
         };
     }
@@ -670,6 +710,7 @@ class TrainingSessionController extends Controller
         return match ($status) {
             'passed' => 'badge-success',
             'failed' => 'badge-danger',
+            'not_completed' => 'badge-warning',
             default => 'badge-warning',
         };
     }

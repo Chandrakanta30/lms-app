@@ -205,6 +205,7 @@
                       <th class="py-3 fw-semibold">Absent</th>
                       <th class="py-3 fw-semibold">Passed Count</th>
                       <th class="py-3 fw-semibold">Failed Count</th>
+                      <th class="py-3 fw-semibold">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -234,10 +235,20 @@
                             {{ $summary->failed_count }}
                           </a>
                         </td>
+                        <td class="py-3">
+                          @if($summary->is_refresher)
+                            <a href="{{ route('dashboard.refresher-document-tracking', $summary->id) }}"
+                              class="btn btn-sm btn-outline-primary" title="Document tracking" aria-label="Document tracking for {{ $summary->name }}">
+                              <i class="mdi mdi-file-document-multiple-outline"></i>
+                            </a>
+                          @else
+                            <span class="text-muted">-</span>
+                          @endif
+                        </td>
                       </tr>
                     @empty
                       <tr>
-                        <td colspan="7" class="text-center text-muted py-4">
+                        <td colspan="8" class="text-center text-muted py-4">
                           No training summary data available yet.
                         </td>
                       </tr>

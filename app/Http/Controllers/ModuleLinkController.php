@@ -62,7 +62,13 @@ class ModuleLinkController extends Controller
 
     public function saveLinks(Request $request, $moduleId)
     {
+        $validated = $request->validate([
+            'passing_percentage' => ['required', 'integer', 'min:1', 'max:100'],
+        ]);
         $module = TrainingModule::findOrFail($moduleId);
+
+        $module->passing_percentage = $validated['passing_percentage'];
+        $module->save();
 
         $syncData = [];
 

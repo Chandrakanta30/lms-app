@@ -9,6 +9,8 @@ use App\Models\Section;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Department;
 use App\Models\SectionMaster;
+use App\Services\AnnualTrainingDocumentProgress;
+use Illuminate\Support\Facades\DB;
 
 
 class MasterDocumentController extends Controller
@@ -164,6 +166,24 @@ class MasterDocumentController extends Controller
     public function view($id)
     {
         $doc = MasterDocument::findOrFail($id);
+        $moduleId = request()->query('module_id');
+        $annualModules = $doc->modules()->where(function ($query) {
+            $query->where('is_anuual', '1')->orWhereNotNull('annual_parent_id');
+        })->get();
+
+        if ($annualModules->isNotEmpty() && !auth()->user()->hasRole(['Admin', 'Super Admin', 'admin', 'super admin', 'super-admin'])) {
+            $module = $moduleId ? $annualModules->firstWhere('id', (int) $moduleId) : null;
+            abort_unless($module, 403, 'Open this document from its assigned training.');
+            abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
+            app(AnnualTrainingDocumentProgress::class)->unlockEligibleBatch($module, auth()->id());
+            $progress = DB::table('annual_training_document_progress')->where('user_id', auth()->id())
+                ->where('exam_id', $module->id)->where('document_id', $doc->id)->first();
+            abort_unless($progress && $progress->status !== 'locked', 403, 'This document is locked.');
+            DB::table('annual_training_document_logs')->insert([
+                'user_id' => auth()->id(), 'exam_id' => $module->id, 'document_id' => $doc->id,
+                'action' => 'opened', 'viewed_at' => now(), 'created_at' => now(),
+            ]);
+        }
         $path = storage_path('app/public/' . $doc->file_path);
 
         abort_unless(file_exists($path), 404, 'Document file not found.');

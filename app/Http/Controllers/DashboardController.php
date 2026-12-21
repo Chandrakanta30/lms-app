@@ -7,6 +7,7 @@ use App\Models\ExamResult;
 use App\Models\TrainingModule;
 use App\Models\TrainingSessions;
 use App\Models\User;
+use App\Services\AnnualTrainingDocumentProgress;
 
 class DashboardController extends Controller
 {
@@ -29,6 +30,10 @@ class DashboardController extends Controller
             default => $this->traineeData($user),
         };
 
+        if ($isAdmin || $isCoordinator) {
+            $data['trainingSummaries'] = $this->buildTrainingSummaries();
+        }
+
         return view('home', array_merge($data, compact(
             'isAdmin',
             'isCoordinator',
@@ -50,6 +55,17 @@ class DashboardController extends Controller
         $trainingSummaries = $this->buildTrainingSummaries();
 
         return view('dashboard.training_summary', compact('trainingSummaries'));
+    }
+
+    public function refresherDocumentTracking($moduleId)
+    {
+        $user = auth()->user();
+        abort_unless($user->hasRole(['Admin', 'Super Admin', 'admin', 'super admin', 'super-admin', 'Coordinator', 'coordinator', 'Co-ordinator', 'co-ordinator']), 403);
+
+        $training = app(AnnualTrainingDocumentProgress::class)->dashboardSummary((int) $moduleId)->first();
+        abort_unless($training, 404);
+
+        return view('dashboard.refresher_document_tracking', compact('training'));
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -154,7 +170,7 @@ class DashboardController extends Controller
             ])
             ->withCount('trainees')
             ->latest('created_at')
-            ->get(['id', 'name', 'status', 'training_type', 'start_date', 'end_date', 'is_active', 'created_at']);
+            ->get(['id', 'name', 'status', 'training_type', 'start_date', 'end_date', 'is_active', 'is_anuual', 'annual_parent_id', 'created_at']);
 
         $summaryModuleIds = $summaryModules->pluck('id')->all();
 
@@ -194,6 +210,7 @@ class DashboardController extends Controller
                 'passed_count' => $passedCount,
                 'failed_count' => $failedCount,
                 'is_expired' => $module->isExpired(),
+                'is_refresher' => (string) $module->is_anuual === '1' && !empty($module->annual_parent_id),
             ];
         });
     }

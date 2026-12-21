@@ -455,8 +455,9 @@
                                 @else
                                     @php
                                         $isDeadlineReminder = in_array($notification->type, ['training_deadline_today', 'training_deadline_tomorrow']);
+                                        $isAssessmentFailure = $notification->type === 'training_assessment_failed';
                                     @endphp
-                                    <div class="alert {{ $isDeadlineReminder ? 'alert-warning' : 'alert-info' }} alert-dismissible fade show mx-3 mt-3">
+                                    <div class="alert {{ $isAssessmentFailure ? 'alert-danger' : ($isDeadlineReminder ? 'alert-warning' : 'alert-info') }} alert-dismissible fade show mx-3 mt-3">
                                         @if ($isDeadlineReminder)
                                             <div class="d-flex align-items-start">
                                                 <i class="icon-base ti tabler-clock me-2 mt-1" aria-hidden="true"></i>
@@ -585,8 +586,9 @@
 
                 const isReminder = ['training_deadline_today', 'training_deadline_tomorrow']
                     .includes(notification.type);
+                const isAssessmentFailure = notification.type === 'training_assessment_failed';
                 const card = document.createElement('div');
-                card.className = `alert ${isReminder ? 'alert-warning' : 'alert-info'} alert-dismissible fade show mx-3 mt-3`;
+                card.className = `alert ${isAssessmentFailure ? 'alert-danger' : (isReminder ? 'alert-warning' : 'alert-info')} alert-dismissible fade show mx-3 mt-3`;
                 card.dataset.notificationId = notification.id;
 
                 if (isReminder) {

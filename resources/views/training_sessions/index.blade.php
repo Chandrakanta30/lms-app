@@ -61,6 +61,7 @@
                                 <option value="pending" {{ $selectedStatus === 'pending' ? 'selected' : '' }}>Pending
                                 </option>
                                 <option value="passed" {{ $selectedStatus === 'passed' ? 'selected' : '' }}>Passed</option>
+                                <option value="not_completed" {{ $selectedStatus === 'not_completed' ? 'selected' : '' }}>Not Completed</option>
                                 <option value="failed" {{ $selectedStatus === 'failed' ? 'selected' : '' }}>Failed</option>
                             </select>
                         </div>
@@ -131,7 +132,11 @@
                                                 (bool) (optional($assignment->module)->isExpired() ?? false);
                                         @endphp
 
-                                        @if ($assignment->can_reassign ?? false)
+                                        @if (($assignment->display_status ?? $assignment->status ?? 'pending') === 'passed')
+                                            <span class="badge {{ $assignment->status_class ?? 'badge-success' }} p-2 text-uppercase">Passed</span>
+                                        @elseif (!$assignment->latest_exam_result)
+                                            <span class="badge {{ $assignment->status_class ?? 'badge-warning' }} p-2 text-uppercase">Pending</span>
+                                        @elseif ($assignment->can_reassign ?? false)
                                                 <button type="button" class="training-status-action js-open-reassign-modal"
                                                     data-toggle="modal" data-target="#reassignTrainingModal"
                                                     data-bs-toggle="modal" data-bs-target="#reassignTrainingModal"
@@ -142,15 +147,12 @@
                                                     data-training-expired="{{ $isExpiredTraining ? '1' : '0' }}"
                                                     data-reassignment-note="{{ $reassignmentNote }}">
                                                     <span class="default-label">
-                                                        {{ ($assignment->status ?? 'pending') === 'pending' ? 'Re-Assign' : 'Failed' }}
+                                                        Not Completed
                                                     </span>
                                                     <span class="hover-label">Click to Re-Assign</span>
                                                 </button>
-                                        @elseif (($assignment->status ?? 'pending') === 'failed')
-                                                <span class="training-status-action disabled">
-                                                    <span class="default-label">Failed</span>
-                                                    <span class="hover-label">Re-assign unavailable</span>
-                                                </span>
+                                        @elseif (($assignment->display_status ?? $assignment->status ?? 'pending') === 'failed')
+                                            <span class="badge {{ $assignment->status_class ?? 'badge-danger' }} p-2 text-uppercase">Failed</span>
                                         @else
                                             <span
                                                 class="badge {{ $assignment->status_class ?? 'badge-warning' }} p-2 text-uppercase">
@@ -158,7 +160,7 @@
                                             </span>
                                         @endif
 
-                                        @if ($reassignmentNote)
+                                        @if ($reassignmentNote && ($assignment->display_status ?? $assignment->status ?? 'pending') !== 'passed')
                                             <small class="d-block mt-1 text-muted">
                                                 {{ $reassignmentNote }}
                                             </small>
@@ -185,7 +187,8 @@
                                                 </div>
                                             @else
                                                 <span class="badge badge-warning p-2">
-                                                    <i class="fas fa-clock mr-1"></i> Pending
+                                                    <i class="fas fa-clock mr-1"></i>
+                                                    {{ ($assignment->display_status ?? $assignment->status ?? 'pending') === 'failed' ? 'Not complete' : 'Pending' }}
                                                 </span>
                                             @endif
                                         @elseif ($assignment->is_approved ?? false)

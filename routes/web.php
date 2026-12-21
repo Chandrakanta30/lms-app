@@ -51,6 +51,8 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/dashboard/training-summary', [DashboardController::class, 'trainingSummary'])
         ->name('dashboard.training-summary');
+    Route::get('/dashboard/refresher/{module}/document-tracking', [DashboardController::class, 'refresherDocumentTracking'])
+        ->name('dashboard.refresher-document-tracking');
 
     Route::get('/help', [HelpController::class, 'index'])->name('help.index');
 
@@ -127,6 +129,7 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::get('/exam/list', [UserExamController::class, 'index'])->name('exam.list');
     Route::get('/exams/read/{moduleId}', [QuestionController::class, 'showReadingRoom'])->name('exams.read');
     Route::post('/exams/read/{moduleId}/complete', [QuestionController::class, 'completeReading'])->name('exams.read.complete');
+    Route::post('/exams/read/{moduleId}/documents/{documentId}/complete', [QuestionController::class, 'completeAnnualDocument'])->name('exams.annual-document.complete');
     Route::get('/exams/take/{moduleId}', [QuestionController::class, 'takeExam'])->name('exams.take');
     Route::post('/exams/submit/{moduleId}', [QuestionController::class, 'submitExam'])->name('exams.submit');
     Route::get('/exams/result/{resultId}', [QuestionController::class, 'showResult'])->name('exams.result');

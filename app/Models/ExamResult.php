@@ -12,7 +12,7 @@ class ExamResult extends Model
     'correct_answers',
     'percentage',
     'is_passed',
-    'details'];
+    'details', 'assessment_id'];
 
     protected $casts = [
         'is_passed' => 'boolean',

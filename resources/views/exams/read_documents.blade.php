@@ -12,6 +12,7 @@
                                 <p class="text-muted mb-0">Review the tagged documents fully before the assessment is
                                     unlocked.</p>
                             </div>
+                            @if ($annualProgress === null)
                             <div class="mt-3 mt-lg-0 text-lg-right">
                                 <div class="small text-muted">Required reading time</div>
                                 <div class="h4 mb-0 text-primary" id="readingTimer"
@@ -19,12 +20,26 @@
                                     {{ $remainingSeconds > 3600 ? gmdate('H:i:s', $remainingSeconds) : gmdate('i:s', $remainingSeconds) }}
                                 </div>
                             </div>
+                            @endif
                         </div>
 
                         @if (session('error'))
                             <div class="alert alert-danger">{{ session('error') }}</div>
                         @endif
+                        @if (session('success'))
+                            <div class="alert alert-success">{{ session('success') }}</div>
+                        @endif
 
+                        @if (isset($annualProgress) && $annualProgress !== null)
+                            <div class="alert alert-info">
+                                Annual training documents unlock in batches of five. Complete every document in the current batch; the next batch becomes available on the following calendar day.
+                                @if ($annualNextUnlockAt)
+                                    <div class="mt-1">Next batch available: {{ $annualNextUnlockAt->format('d M Y') }}</div>
+                                @endif
+                            </div>
+                        @endif
+
+                        @if ($annualProgress === null)
                         <div class="alert alert-info">
                             @if ($module->training_type === 'classroom')
                                 Wait for the countdown or skip the reading time to unlock the assessment.
@@ -33,19 +48,29 @@
                                 completion.
                             @endif
                         </div>
+                        @endif
 
                         <div class="row">
-                        @forelse ($module->examDocuments as $document)
+                        @forelse ($readingDocuments as $document)
+                                @php
+                                    $annualState = isset($annualProgress) && $annualProgress !== null ? $annualProgress->get($document->id) : null;
+                                    $documentLocked = $annualState && $annualState->status === 'locked';
+                                @endphp
                                 <div class="col-md-6 mb-4">
-                                    <div class="border rounded p-3 h-100 bg-light">
+                                    <div class="border rounded p-3 h-100 {{ $documentLocked ? 'bg-white' : 'bg-light' }}">
                                         <div class="d-flex justify-content-between align-items-start mb-2">
                                             <div>
                                                 <h5 class="mb-1">{{ $document->doc_name }}</h5>
                                                 <div class="small text-muted">{{ $document->doc_number }} •
                                                     {{ $document->doc_type }}</div>
                                             </div>
-                                            <span class="badge badge-dark">{{ $document->pivot->question_quota ?? 0 }}
-                                                Q</span>
+                                            @if ($annualState)
+                                                <span class="badge {{ $annualState->status === 'completed' ? 'badge-success' : ($documentLocked ? 'badge-secondary' : 'badge-primary') }}">
+                                                    {{ ucfirst($annualState->status) }} · Day {{ $annualState->unlock_day }}
+                                                </span>
+                                            @else
+                                                <span class="badge badge-dark">{{ $document->pivot->question_quota ?? 0 }} Q</span>
+                                            @endif
                                         </div>
                                         <p class="small text-muted mb-3">Open and read this document before proceeding to
                                             the assessment.</p>
@@ -53,18 +78,40 @@
                                             $extension = strtolower(pathinfo($document->file_path, PATHINFO_EXTENSION));
                                         @endphp
 
+                                        @if (!$documentLocked)
                                         <a href="javascript:void(0)"
                                             onclick="openDocument(
-       '{{ route('documents.view', ['id' => $document->id, 'secure' => 1]) }}',
-       '{{ $extension }}'
+       '{{ route('documents.view', ['id' => $document->id, 'secure' => 1, 'module_id' => $module->id]) }}',
+       '{{ $extension }}',
+       '{{ $document->id }}'
    )"
                                             class="btn btn-outline-primary btn-sm">
 
                                             <i class="mdi mdi-open-in-new"></i> Open Document
                                         </a>
-                                        <div class="small text-muted mt-2">
-                                            Read time: {{ $document->read_time_label }}
-                                        </div>
+                                        @else
+                                            <button class="btn btn-outline-secondary btn-sm" disabled><i class="mdi mdi-lock"></i> Locked</button>
+                                        @endif
+                                        @if ($annualState && $annualState->status === 'unlocked')
+                                            <form method="POST" action="{{ route('exams.annual-document.complete', [$module->id, $document->id]) }}" class="mt-2">
+                                                @csrf
+                                                <button type="submit" id="mark-read-{{ $document->id }}" class="btn btn-success btn-sm" {{ $annualLatestViews->has($document->id) ? '' : 'hidden' }}>Mark as read</button>
+                                            </form>
+                                        @endif
+                                        @unless ($annualState)
+                                            <div class="small text-muted mt-2">Read time: {{ $document->read_time_label }}</div>
+                                        @endunless
+                                        @if ($annualState)
+                                            @if ($annualState->unlocked_at)
+                                                <div class="small text-muted mt-1">Unlocked: {{ \Illuminate\Support\Carbon::parse($annualState->unlocked_at)->format('d M Y, h:i A') }}</div>
+                                            @endif
+                                            @if ($annualLatestViews->has($document->id))
+                                                <div class="small text-muted">Last opened: {{ \Illuminate\Support\Carbon::parse($annualLatestViews->get($document->id)->viewed_at)->format('d M Y, h:i A') }}</div>
+                                            @endif
+                                            @if ($annualState->completed_at)
+                                                <div class="small text-success">Completed: {{ \Illuminate\Support\Carbon::parse($annualState->completed_at)->format('d M Y, h:i A') }}</div>
+                                            @endif
+                                        @endif
                                     </div>
                                 </div>
                             @empty
@@ -76,6 +123,7 @@
                             @endforelse
                         </div>
 
+                        @if (!isset($annualProgress) || $annualProgress === null)
                         <form action="{{ route('exams.read.complete', $module->id) }}" method="POST" class="mt-3">
                             @csrf
                             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
@@ -92,6 +140,9 @@
                                 @endif
                             </div>
                         </form>
+                        @elseif ($annualProgress->every(fn ($row) => $row->status === 'completed'))
+                            <a href="{{ route('exams.take', $module->id) }}" class="btn btn-success mt-3">All documents complete — take final examination</a>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -132,6 +183,7 @@
         <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
         <script>
+            @if ($annualProgress === null)
             (function() {
                 var remainingSeconds = {{ (int) $remainingSeconds }};
                 var timerEl = document.getElementById('readingTimer');
@@ -171,6 +223,7 @@
 
                 tick();
             })();
+            @endif
 
             window.addEventListener('pageshow', function(event) {
                 if (event.persisted) {
@@ -272,7 +325,14 @@
                 }
             }
 
-            async function openDocument(url, extension) {
+            function revealMarkAsRead(documentId) {
+                const button = document.getElementById('mark-read-' + documentId);
+                if (button) {
+                    button.hidden = false;
+                }
+            }
+
+            async function openDocument(url, extension, documentId) {
                 let frame = document.getElementById('documentFrame');
                 let image = document.getElementById('imagePreview');
                 let docxPreview = document.getElementById('docxPreview');
@@ -285,6 +345,7 @@
                 // IMAGE FILES
                 if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(extension)) {
 
+                    image.onload = () => revealMarkAsRead(documentId);
                     image.src = url;
                     image.style.display = 'block';
                 }
@@ -294,6 +355,9 @@
 
                     try {
                         let response = await fetch(url);
+                        if (!response.ok) {
+                            throw new Error('Document could not be opened.');
+                        }
                         let arrayBuffer = await response.arrayBuffer();
                         let result = await mammoth.convertToHtml({
                             arrayBuffer: arrayBuffer
@@ -302,6 +366,7 @@
                         docxPreview.innerHTML = result.value ||
                             '<p class="text-muted mb-0">No preview content available.</p>';
                         docxPreview.style.display = 'block';
+                        revealMarkAsRead(documentId);
                     } catch (error) {
                         docxPreview.innerHTML =
                             '<div class="p-4 text-center text-danger">Unable to preview this DOCX file inline.</div>';
@@ -314,12 +379,14 @@
                     try {
                         docxPreview.style.display = 'block';
                         await renderPdfAsCanvas(url, docxPreview);
+                        revealMarkAsRead(documentId);
                     } catch (error) {
                         docxPreview.innerHTML =
                             '<div class="p-4 text-center text-danger">Unable to preview this PDF inline.</div>';
                         docxPreview.style.display = 'block';
                     }
                 } else if (['ppt', 'pptx'].includes(extension)) {
+                    frame.onload = () => revealMarkAsRead(documentId);
                     frame.src = url;
                     frame.style.display = 'block';
                 }
@@ -328,6 +395,7 @@
                 else {
 
                     window.open(url, '_blank');
+                    revealMarkAsRead(documentId);
                     return;
                 }
 

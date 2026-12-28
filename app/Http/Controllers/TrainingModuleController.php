@@ -76,6 +76,7 @@ class TrainingModuleController extends Controller
             'trainees.designation',
             'documents'
         ])->whereNull('parent_id')
+            ->where('is_additional', false)
             ->where(function ($query) {
                 $query->whereNull('is_anuual')
                     ->orWhere('is_anuual', '0');
@@ -101,6 +102,18 @@ class TrainingModuleController extends Controller
         $statusOptions = TrainingModule::STATUSES;
 
         return view('trainings.index', compact('trainings', 'statusOptions'));
+    }
+
+    public function additionalTrainingIndex(Request $request)
+    {
+        $query = TrainingModule::with(['steps', 'trainers.designation', 'trainees.designation', 'documents'])->whereNull('parent_id')->where('is_additional', true);
+        $statusFilter = $this->statusFilterForRole(auth()->user());
+        if ($statusFilter) $query->whereIn('status', $statusFilter);
+        if ($request->filled('search')) $query->where('name', 'LIKE', '%' . $request->search . '%');
+        $trainings = $query->latest('id')->paginate(10)->withQueryString();
+        $statusOptions = TrainingModule::STATUSES;
+        $isAdditionalPage = true;
+        return view('trainings.index', compact('trainings', 'statusOptions', 'isAdditionalPage'));
     }
 
     public function annualTrainingIndex(Request $request)
@@ -221,6 +234,17 @@ class TrainingModuleController extends Controller
         $formToken = $this->getTrainingFormToken($formTokenKey);
 
         return view('trainings.create', compact('statusOptions', 'departments', 'subdepartments', 'formToken', 'formTokenKey'));
+    }
+
+    public function createAdditional()
+    {
+        $statusOptions = TrainingModule::STATUSES;
+        $departments = Department::all();
+        $subdepartments = SubDepartment::all();
+        $formTokenKey = 'training_form_token_classic';
+        $formToken = $this->getTrainingFormToken($formTokenKey);
+        $isAdditional = true;
+        return view('trainings.create', compact('statusOptions', 'departments', 'subdepartments', 'formToken', 'formTokenKey', 'isAdditional'));
     }
 
     public function createAnnual()
@@ -375,6 +399,9 @@ class TrainingModuleController extends Controller
             return back()->withInput()->with('error', "Failed to create the {$label}: " . $e->getMessage());
         }
 
+        if ($request->boolean('is_additional')) {
+            return redirect()->route('additional-training')->with('success', 'Additional training created successfully.');
+        }
         if ($request->input('is_annual') == '1') {
             return redirect()->route('annual-training')
                 ->with('success', 'Annual training program created successfully.');
@@ -399,6 +426,7 @@ class TrainingModuleController extends Controller
             'annual_parent_id' => null,
 
             'is_anuual' => $request->input('is_annual') == '1' ? '1' : '0',
+            'is_additional' => $request->boolean('is_additional'),
             'frequency' => $request->frequency,
 
             'department_id' => $request->department_id,
@@ -419,6 +447,7 @@ class TrainingModuleController extends Controller
         ) {
             $parent->steps()->create([
                 'name' => $stepName,
+                'is_additional' => $parent->is_additional,
                 'step_number' => $index + 1,
                 'training_type' => $request->training_type,
                 'status' => $request->status,
@@ -1369,6 +1398,9 @@ class TrainingModuleController extends Controller
                 'attendance_marked_by' => $user->id,
                 'attendance_duration' => $durationMinutes,
             ]);
+            if ($module->is_additional) {
+                $module->syncTrainingStatusForUser($userId);
+            }
 
 
 

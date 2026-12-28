@@ -298,11 +298,19 @@ class DashboardController extends Controller
             ->get();
 
         $totalEnrolled = $enrolledTrainings->count();
-        $passedCount = ExamResult::where('user_id', $user->id)->where('is_passed', true)->count();
-        $failedCount = ExamResult::where('user_id', $user->id)->where('is_passed', false)->count();
+        $passedCount = ExamResult::where('user_id', $user->id)
+            ->where('is_passed', true)
+            ->whereHas('module', fn ($query) => $query->where('is_additional', false)->whereDoesntHave('parent', fn ($parent) => $parent->where('is_additional', true)))
+            ->count();
+        $failedCount = ExamResult::where('user_id', $user->id)
+            ->where('is_passed', false)
+            ->whereHas('module', fn ($query) => $query->where('is_additional', false)->whereDoesntHave('parent', fn ($parent) => $parent->where('is_additional', true)))
+            ->count();
 
         // For each enrolled training, determine what the user should do next
-        $actionItems = $enrolledTrainings->map(function ($training) use ($user) {
+        $actionItems = $enrolledTrainings
+            ->reject(fn (TrainingModule $training) => $training->isAdditionalTraining())
+            ->map(function ($training) use ($user) {
             $tracker = DocumentReadTracker::where('user_id', $user->id)
                 ->where('training_module_id', $training->id)
                 ->first();
@@ -316,7 +324,11 @@ class DashboardController extends Controller
             $readingDone = $tracker && $tracker->completed_at;
             $examPassed = $latestResult && $latestResult->is_passed;
             $examAttempted = (bool) $latestResult;
-            $reassignmentUnlocked = $training->hasUnlockedReassignmentForUser($user);
+            $assignment = $training->currentAssignmentForUser($user);
+            $attemptCount = $assignment?->assessment_id
+                ? app(\App\Services\AssessmentAttemptService::class)->attemptCount($assignment->assessment_id)
+                : 0;
+            $canRetake = $attemptCount > 0 && $attemptCount < 3 && !$examPassed;
 
             $nextStep = match (true) {
                 $examPassed => 'completed',
@@ -324,17 +336,17 @@ class DashboardController extends Controller
                 !$hasDocuments => 'no_documents',
                 !$readingDone => 'read_documents',
                 !$examAttempted => 'take_exam',
-                $reassignmentUnlocked => 'retake_exam',
-                default => 'waiting_reassign',
+                $canRetake => 'retake_exam',
+                $attemptCount >= 3 => 'failed',
+                default => 'take_exam',
             };
-
             return [
                 'training' => $training,
                 'next_step' => $nextStep,
                 'reading_done' => $readingDone,
                 'exam_passed' => $examPassed,
                 'latest_result' => $latestResult,
-                'reassignment_unlocked' => $reassignmentUnlocked,
+                'attempt_count' => $attemptCount,
             ];
         });
 
@@ -342,6 +354,7 @@ class DashboardController extends Controller
         $completedItems = $actionItems->where('next_step', 'completed')->values();
 
         $recentResults = ExamResult::where('user_id', $user->id)
+            ->whereHas('module', fn ($query) => $query->where('is_additional', false)->whereDoesntHave('parent', fn ($parent) => $parent->where('is_additional', true)))
             ->with('module:id,name')
             ->latest()
             ->take(5)

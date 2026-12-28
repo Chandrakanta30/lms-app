@@ -12,7 +12,6 @@ class TrainingUser extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'reassigned_at' => 'datetime',
         'approved_at' => 'datetime',
     ];
 
@@ -24,11 +23,6 @@ class TrainingUser extends Model
     public function module(): BelongsTo
     {
         return $this->belongsTo(TrainingModule::class, 'training_module_id');
-    }
-
-    public function reassignedFromTraining(): BelongsTo
-    {
-        return $this->belongsTo(TrainingModule::class, 'reassigned_from_training_id');
     }
 
     public function approver(): BelongsTo

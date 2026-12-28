@@ -22,6 +22,8 @@ class UserExamController extends Controller
             $q->where('training_user.user_id', auth()->id());
         })
         ->where('is_active', true)
+        ->where('is_additional', false)
+        ->whereDoesntHave('parent', fn ($query) => $query->where('is_additional', true))
         ->get();
 
         $trackerMap = DocumentReadTracker::where('user_id', auth()->id())
@@ -52,7 +54,7 @@ class UserExamController extends Controller
 
             $module->setRelation('readTracker', $tracker);
             $module->reading_completed = $module->documents->isEmpty() || !is_null($tracker->completed_at);
-            $module->reassignment_unlocked = $attemptCount < 3 && (!$latestResult || !$latestResult->is_passed);
+            $module->retake_available = $attemptCount < 3 && (!$latestResult || !$latestResult->is_passed);
 
             if ($latestResult?->is_passed) {
                 $module->assessment_state = 'completed';

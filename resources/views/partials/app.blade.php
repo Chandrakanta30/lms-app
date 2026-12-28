@@ -281,6 +281,7 @@
 
         /* Page specific accordion, badges and buttons */
         body[data-current-route="trainings.index"] .custom-accordion .card-header,
+        body[data-current-route="additional-training"] .custom-accordion .card-header,
         body[data-current-route="created-training-setup"] .custom-accordion .card-header,
         body[data-current-route="created-annual-training"] .custom-accordion .card-header,
         body[data-current-route="annual-training"] .custom-accordion .card-header,
@@ -291,6 +292,7 @@
         }
 
         body[data-current-route="trainings.index"] .custom-accordion .card-header:hover,
+        body[data-current-route="additional-training"] .custom-accordion .card-header:hover,
         body[data-current-route="created-training-setup"] .custom-accordion .card-header:hover,
         body[data-current-route="created-annual-training"] .custom-accordion .card-header:hover,
         body[data-current-route="annual-training"] .custom-accordion .card-header:hover,
@@ -300,6 +302,7 @@
         }
 
         body[data-current-route="trainings.index"] .status-toggle-btn,
+        body[data-current-route="additional-training"] .status-toggle-btn,
         body[data-current-route="created-training-setup"] .status-toggle-btn,
         body[data-current-route="created-annual-training"] .status-toggle-btn,
         body[data-current-route="annual-training"] .status-toggle-btn,
@@ -318,6 +321,7 @@
         }
 
         body[data-current-route="trainings.index"] .status-toggle-btn.active,
+        body[data-current-route="additional-training"] .status-toggle-btn.active,
         body[data-current-route="created-training-setup"] .status-toggle-btn.active,
         body[data-current-route="created-annual-training"] .status-toggle-btn.active,
         body[data-current-route="annual-training"] .status-toggle-btn.active,
@@ -328,6 +332,7 @@
         }
 
         body[data-current-route="trainings.index"] .status-toggle-btn.inactive,
+        body[data-current-route="additional-training"] .status-toggle-btn.inactive,
         body[data-current-route="created-training-setup"] .status-toggle-btn.inactive,
         body[data-current-route="created-annual-training"] .status-toggle-btn.inactive,
         body[data-current-route="annual-training"] .status-toggle-btn.inactive,
@@ -338,6 +343,7 @@
         }
 
         body[data-current-route="trainings.index"] .status-indicator,
+        body[data-current-route="additional-training"] .status-indicator,
         body[data-current-route="created-training-setup"] .status-indicator,
         body[data-current-route="created-annual-training"] .status-indicator,
         body[data-current-route="annual-training"] .status-indicator,
@@ -350,6 +356,7 @@
         }
 
         body[data-current-route="trainings.index"] .status-toggle-btn:hover,
+        body[data-current-route="additional-training"] .status-toggle-btn:hover,
         body[data-current-route="created-training-setup"] .status-toggle-btn:hover,
         body[data-current-route="created-annual-training"] .status-toggle-btn:hover,
         body[data-current-route="annual-training"] .status-toggle-btn:hover,
@@ -359,6 +366,7 @@
         }
 
         body[data-current-route="trainings.index"] .action-buttons,
+        body[data-current-route="additional-training"] .action-buttons,
         body[data-current-route="created-training-setup"] .action-buttons,
         body[data-current-route="created-annual-training"] .action-buttons,
         body[data-current-route="annual-training"] .action-buttons,
@@ -371,6 +379,7 @@
         }
 
         body[data-current-route="trainings.index"] .action-buttons .btn,
+        body[data-current-route="additional-training"] .action-buttons .btn,
         body[data-current-route="created-training-setup"] .action-buttons .btn,
         body[data-current-route="created-annual-training"] .action-buttons .btn,
         body[data-current-route="annual-training"] .action-buttons .btn,

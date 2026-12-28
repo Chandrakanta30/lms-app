@@ -146,13 +146,14 @@
             @endcan
 
             @can('training-list')
-                <li class="menu-item {{ request()->routeIs('trainings.index') || request()->routeIs('created-training-setup') || request()->routeIs('annual-training') || request()->routeIs('created-annual-training') || request()->routeIs('training-list') || request()->routeIs('training-calendar') ? 'active open' : '' }}"
+                <li class="menu-item {{ request()->routeIs('trainings.index') || request()->routeIs('created-training-setup') || request()->routeIs('annual-training') || request()->routeIs('created-annual-training') || request()->routeIs('training-list') || request()->routeIs('training-calendar') || request()->routeIs('additional-training*') ? 'active open' : '' }}"
                     data-nav-item="true" data-nav-text="Training Setup Created Refreshment Annual Plan Calendar List">
                     <a href="javascript:void(0);" class="menu-link menu-toggle">
                         <i class="menu-icon icon-base ti tabler-book-2"></i>
                         <div>Training Program</div>
                     </a>
                     <ul class="menu-sub">
+                        <li class="menu-item {{ request()->routeIs('additional-training*') ? 'active' : '' }}"><a href="{{ route('additional-training') }}" class="menu-link"><div>Additional Training</div></a></li>
                         <li class="menu-item {{ request()->routeIs('trainings.index') ? 'active' : '' }}">
                             <a href="{{ route('trainings.index') }}" class="menu-link">
                                 <div>Training Setup</div>

@@ -52,7 +52,7 @@
                 @if ($failedAssessmentCount > 0)
                     <div class="alert alert-info mt-3">
                         {{ $failedAssessmentCount }}
-                        assessment(s) are awaiting reassignment or re-attempt.
+                        assessment(s) have a failed attempt. Each training allows up to three attempts.
                     </div>
                 @endif
 

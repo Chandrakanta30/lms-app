@@ -41,6 +41,7 @@
                     <div>
                         <h4 class="card-title mb-1">Attendance Sheet</h4>
                         <p class="text-muted mb-0">Module: {{ $module->name }}</p>
+                        @if ($module->is_additional)<span class="badge badge-info mt-2">Additional Training</span>@endif
                     </div>
                 </div>
 

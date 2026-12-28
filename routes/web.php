@@ -65,6 +65,8 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::resource('roles', RoleController::class);
     Route::resource('permissions', PermissionController::class);
     Route::resource('trainings', TrainingModuleController::class);
+    Route::get('/additional-training', [TrainingModuleController::class, 'additionalTrainingIndex'])->name('additional-training');
+    Route::get('/additional-training/create', [TrainingModuleController::class, 'createAdditional'])->name('additional-training.create');
     Route::get('/created-training-setup', [TrainingModuleController::class, 'index'])
         ->name('created-training-setup');
 
@@ -114,7 +116,6 @@ Route::group(['middleware' => ['auth', 'active.user']], function () {
     Route::post('training-register', [TrainingSessionController::class, 'store'])->name('sessions.store');
     Route::get('report/training-card/{user}', [TrainingSessionController::class, 'userReport'])->name('user.training.card');
     Route::patch('training-register/{id}/approve', [TrainingSessionController::class, 'approve'])->name('sessions.approve');
-    Route::patch('training-register/{assignment}/reassign', [TrainingSessionController::class, 'reassign'])->name('sessions.reassign');
 
     Route::get('/trainings/{moduleId}/questions', [QuestionController::class, 'index'])->name('questions.manage');
     Route::post('/trainings/{moduleId}/questions', [QuestionController::class, 'sync'])->name('questions.sync');

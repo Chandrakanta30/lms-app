@@ -872,7 +872,7 @@
                 'take_exam'      => 'Exam ready — take it now',
                 'retake_exam'    => 'Exam failed — retake available',
                 'expired'        => 'Training expired',
-                'waiting_reassign' => 'Exam failed — awaiting reassignment',
+                'failed'         => 'Exam failed — 3 attempts used',
                 default          => 'In progress',
               };
               $stepColor = match($item['next_step']) {
@@ -880,7 +880,7 @@
                 'take_exam'      => '#2563eb',
                 'retake_exam'    => '#dc2626',
                 'expired'        => '#6b7280',
-                'waiting_reassign' => '#b45309',
+                'failed'         => '#b91c1c',
                 default          => '#64748b',
               };
               $stepIcon = match($item['next_step']) {
@@ -888,7 +888,7 @@
                 'take_exam'      => 'mdi-clipboard-text-outline',
                 'retake_exam'    => 'mdi-reload-alert',
                 'expired'        => 'mdi-calendar-remove',
-                'waiting_reassign' => 'mdi-alert-circle-outline',
+                'failed'         => 'mdi-alert-circle-outline',
                 default          => 'mdi-dots-horizontal-circle-outline',
               };
               $actionRoute = match($item['next_step']) {
@@ -903,7 +903,7 @@
                 'take_exam'      => 'Take Exam',
                 'retake_exam'    => 'Retake Exam',
                 'expired'        => 'Ended',
-                'waiting_reassign' => 'Awaiting Reassignment',
+                'failed'         => 'Failed',
                 default          => 'Continue',
               };
             @endphp
@@ -933,7 +933,7 @@
                       <i class="mdi {{ $item['exam_passed'] ? 'mdi-check-circle' : 'mdi-circle-outline' }}"></i> Assessment
                     </span>
                   </div>
-                  @if(in_array($item['next_step'], ['waiting_reassign', 'expired'], true))
+                  @if(in_array($item['next_step'], ['failed', 'expired'], true))
                     <button type="button" class="btn btn-sm w-100" disabled style="background:{{ $stepColor }};color:#fff;font-size:0.82rem;opacity:0.7;">
                       {{ $actionLabel }}
                     </button>

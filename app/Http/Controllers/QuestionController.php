@@ -51,6 +51,7 @@ class QuestionController extends Controller
     public function showReadingRoom($moduleId)
     {
         $module = TrainingModule::with(['examDocuments', 'documents'])->findOrFail($moduleId);
+        abort_if($module->isAdditionalTraining(), 404);
 
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
@@ -119,6 +120,7 @@ class QuestionController extends Controller
     public function completeAnnualDocument($moduleId, $documentId)
     {
         $module = TrainingModule::with(['examDocuments', 'documents'])->findOrFail($moduleId);
+        abort_if($module->isAdditionalTraining(), 404);
         abort_unless(app(AnnualTrainingDocumentProgress::class)->isAnnual($module), 404);
         abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
 
@@ -167,6 +169,7 @@ class QuestionController extends Controller
     public function completeReading(Request $request, $moduleId)
     {
         $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
+        abort_if($module->isAdditionalTraining(), 404);
 
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
@@ -223,6 +226,7 @@ class QuestionController extends Controller
     public function takeExam($moduleId)
     {
         $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
+        abort_if($module->isAdditionalTraining(), 404);
 
         if ($module->isExpired()) {
             return redirect()->route('exam.list')
@@ -304,6 +308,7 @@ class QuestionController extends Controller
 
 
         $module = TrainingModule::with('examDocuments')->findOrFail($moduleId);
+        abort_if($module->isAdditionalTraining(), 404);
 
         if (app(AnnualTrainingDocumentProgress::class)->isAnnual($module)) {
             abort_unless($module->trainees()->where('users.id', auth()->id())->exists(), 403);
@@ -501,6 +506,7 @@ class QuestionController extends Controller
     {
         // Load the result along with the module name to display to the user
         $result = \App\Models\ExamResult::with(['user', 'module'])->findOrFail($resultId);
+        abort_if($result->module?->isAdditionalTraining(), 404);
 
         if (!$this->canViewExamResult($result)) {
             abort(403, 'Unauthorized action.');
@@ -513,6 +519,8 @@ class QuestionController extends Controller
     {
         // Using paginate(10) instead of get() for better performance as history grows
         $results = \App\Models\ExamResult::where('user_id', auth()->id())
+            ->whereHas('module', fn ($query) => $query->where('is_additional', false))
+            ->whereHas('module', fn ($query) => $query->whereDoesntHave('parent', fn ($parent) => $parent->where('is_additional', true)))
             ->with('module')
             ->latest() // Shortcut for orderBy('created_at', 'desc')
             ->paginate(10);
@@ -544,6 +552,7 @@ class QuestionController extends Controller
     {
         // Fetch the result with related user and module
         $result = \App\Models\ExamResult::with(['user', 'module'])->findOrFail($resultId);
+        abort_if($result->module?->isAdditionalTraining(), 404);
 
         if (!$this->canViewExamResult($result)) {
             abort(403, 'Unauthorized action.');

@@ -15,8 +15,11 @@ use Illuminate\Support\Facades\DB;
 
 class MasterDocumentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $docNumber = trim((string) $request->query('doc_number', ''));
+        $docName = trim((string) $request->query('doc_name', ''));
+
         $documents = MasterDocument::with([
             'uploader',
             'reviewer',
@@ -24,9 +27,12 @@ class MasterDocumentController extends Controller
             'section'
         ])
             ->withCount('questions')
+            ->when($docNumber !== '', fn ($q) => $q->where('doc_number', 'like', '%'.$docNumber.'%'))
+            ->when($docName !== '', fn ($q) => $q->where('doc_name', 'like', '%'.$docName.'%'))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         $departments = Department::all();
 

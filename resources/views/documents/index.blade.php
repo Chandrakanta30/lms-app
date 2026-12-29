@@ -11,6 +11,25 @@
 
         <div class="card mt-3">
             <div class="card-body">
+                <form method="GET" action="{{ route('master-documents.index') }}" class="row g-2 align-items-end mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Doc Number</label>
+                        <input type="text" name="doc_number" class="form-control"
+                            value="{{ request('doc_number') }}" placeholder="Search by doc number">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label mb-1">Name</label>
+                        <input type="text" name="doc_name" class="form-control"
+                            value="{{ request('doc_name') }}" placeholder="Search by name">
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="mdi mdi-filter"></i> Filter
+                        </button>
+                        <a href="{{ route('master-documents.index') }}" class="btn btn-light">Reset</a>
+                    </div>
+                </form>
+
                 <div class="table-responsive">
                     <table class="table table-hover">
                         <thead>

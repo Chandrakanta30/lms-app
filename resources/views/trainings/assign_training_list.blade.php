@@ -21,7 +21,12 @@
                         <h5 class="card-title text-primary mb-0">
                             <a href="{{ $attendanceUrl }}" class="text-primary stretched-link fw-semibold">{{ $module->name }}</a>
                         </h5>
-                        <span class="badge bg-label-warning text-warning">Assigned</span>
+                        <div class="d-flex align-items-center" style="gap: 6px;">
+                            @if ($module->isAdditionalTraining())
+                                <span class="badge badge-info">Additional</span>
+                            @endif
+                            <span class="badge bg-label-warning text-warning">Assigned</span>
+                        </div>
                     </div>
 
                     <p class="small text-muted mb-4 flex-grow-1">

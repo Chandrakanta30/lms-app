@@ -109,34 +109,13 @@ class TrainingSessionController extends Controller
                         ->where('is_passed', true)
                         ->exists()
                     : false;
-                $assignment->display_status = $hasPassedAttempt
-                    ? 'passed'
-                    : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending'));
+                $assignment->display_status = $assignment->module?->isAdditionalTraining()
+                    ? (($assignment->attendance_status ?? null) === 'present' ? 'passed' : 'pending')
+                    : ($hasPassedAttempt
+                        ? 'passed'
+                        : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending')));
                 $assignment->status_label = $this->formatTrainingStatusLabel($assignment->display_status);
                 $assignment->status_class = $this->formatTrainingStatusClass($assignment->display_status);
-                $assignment->reassignment_note = $assignment->reassignment_note
-                    ?: $this->buildReassignmentNote($assignment);
-                $deadlinePassed = $module && (
-                    $module->isExpired()
-                    || $module->hasAssignmentDeadlinePassed($assignment)
-                );
-                $noExamAttempt = !$assignment->latest_exam_result;
-                $assignment->can_reassign = ((!$hasPassedAttempt
-                    && $assignment->latest_exam_result
-                    && !$assignment->latest_exam_result->is_passed
-                    && $attemptCount > 0
-                    && $attemptCount < 3)
-                    || ($deadlinePassed && $noExamAttempt))
-                    && $module
-                    && (
-                        !$assignment->reassigned_at
-                        || $deadlinePassed
-                        || (
-                            $assignment->latest_exam_result
-                            && $assignment->latest_exam_result->created_at
-                            && Carbon::parse($assignment->latest_exam_result->created_at)->gt(Carbon::parse($assignment->reassigned_at))
-                        )
-                    );
                 return $assignment;
             });
         };
@@ -186,10 +165,6 @@ class TrainingSessionController extends Controller
             $assignments->setCollection($decorateAssignments($assignments->getCollection()));
         }
 
-        $reassignmentTrainingMap = $this->reassignmentTrainingMap(
-            $assignments->getCollection()->pluck('user')->filter()->unique('id')->values()
-        );
-
         $trainers = User::where('is_trainer', true)
             ->where('status', 'active')
             ->with('designation')
@@ -205,7 +180,6 @@ class TrainingSessionController extends Controller
             'assignments',
             'trainers',
             'trainees',
-            'reassignmentTrainingMap',
             'selectedTraining',
             'selectedStatus',
         ));
@@ -331,36 +305,13 @@ class TrainingSessionController extends Controller
                         ->where('is_passed', true)
                         ->exists()
                     : false;
-                $assignment->display_status = $hasPassedAttempt
-                    ? 'passed'
-                    : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending'));
+                $assignment->display_status = $assignment->module?->isAdditionalTraining()
+                    ? (($assignment->attendance_status ?? null) === 'present' ? 'passed' : 'pending')
+                    : ($hasPassedAttempt
+                        ? 'passed'
+                        : ($attemptCount >= 3 ? 'failed' : ($attemptCount > 0 ? 'not_completed' : 'pending')));
                 $assignment->status_label = $this->formatTrainingStatusLabel($assignment->display_status);
                 $assignment->status_class = $this->formatTrainingStatusClass($assignment->display_status);
-                $assignment->reassignment_note = $assignment->reassignment_note
-                    ?: $this->buildReassignmentNote($assignment);
-                $deadlinePassed = $assignment->module
-                    && (
-                        $assignment->module->isExpired()
-                        || $assignment->module->hasAssignmentDeadlinePassed($assignment)
-                    );
-                $noExamAttempt = !$assignment->latest_exam_result;
-                $assignment->can_reassign = ((!$hasPassedAttempt
-                    && $assignment->latest_exam_result
-                    && !$assignment->latest_exam_result->is_passed
-                    && $attemptCount > 0
-                    && $attemptCount < 3)
-                    || ($deadlinePassed && $noExamAttempt))
-                    && $assignment->module
-                    && (
-                        !$assignment->reassigned_at
-                        || $deadlinePassed
-                        || (
-                            $assignment->latest_exam_result
-                            && $assignment->latest_exam_result->created_at
-                            && Carbon::parse($assignment->latest_exam_result->created_at)->gt(Carbon::parse($assignment->reassigned_at))
-                        )
-                    );
-
                 return $assignment;
             });
 
@@ -521,109 +472,6 @@ class TrainingSessionController extends Controller
         return back()->with('success', 'Training approved successfully and trainee promoted to regular.');
     }
 
-    public function reassign(Request $request, TrainingUser $assignment)
-    {
-        $currentUser = auth()->user();
-        $session = $this->resolveTrainingSessionForAssignment($assignment);
-
-        if (
-            !$currentUser ||
-            !(
-                $currentUser->hasRole(['Admin', 'Super Admin', 'admin', 'super admin', 'super-admin']) ||
-                ($session && $currentUser->id === $session->trainer_id)
-            )
-        ) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $module = $assignment->module;
-        $user = $assignment->user;
-
-        if (!$module || !$user) {
-            return back()->with('error', 'Unable to re-assign this training because the linked records are missing.');
-        }
-
-        $request->validate([
-            'reassignment_target' => 'required|integer|exists:training_modules,id',
-            'reassignment_scope' => 'required|in:same,other',
-        ]);
-
-        $targetTrainingId = (int) $request->input('reassignment_target');
-        $targetTraining = TrainingModule::findOrFail($targetTrainingId);
-        $scope = $request->input('reassignment_scope');
-
-        if ($scope === 'same' && $targetTraining->id !== $module->id) {
-            return back()->with('error', 'Please choose the same failed training for a same-training reassignment.');
-        }
-
-        if ($scope === 'same' && $targetTraining->isExpired()) {
-            return back()->with('error', 'This training has ended, so you must choose another active training instead.');
-        }
-
-        if ($scope === 'other' && $targetTraining->id === $module->id) {
-            return back()->with('error', 'Please choose another active training for this reassignment.');
-        }
-
-        if ($scope === 'other' && $targetTraining->isExpired()) {
-            return back()->with('error', 'The selected training has ended and cannot be used for reassignment.');
-        }
-
-        $reassignmentNote = $this->formatReassignmentNote($targetTraining);
-        $currentAssignmentUpdatedAt = now();
-
-        DB::transaction(function () use ($assignment, $user, $module, $targetTraining, $scope, $reassignmentNote, $currentAssignmentUpdatedAt) {
-            $lockedAssignment = TrainingUser::whereKey($assignment->id)->lockForUpdate()->firstOrFail();
-            if ($lockedAssignment->assessment_id
-                && app(\App\Services\AssessmentAttemptService::class)->attemptCount($lockedAssignment->assessment_id) >= 3) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['assignment' => 'This training has used all three assessment attempts and cannot be reassigned.']);
-            }
-            if ($scope === 'same') {
-                $lockedAssignment->update([
-                    'status' => 'pending',
-                    'reassigned_at' => $currentAssignmentUpdatedAt,
-                    'reassignment_mode' => $scope,
-                    'reassignment_note' => $reassignmentNote,
-                    'reassigned_from_training_id' => $module->id,
-                ]);
-
-                return;
-            }
-
-            $assessmentId = app(\App\Services\AssessmentAttemptService::class)->newAssessmentId();
-            TrainingUser::updateOrCreate(
-                ['user_id' => $user->id, 'training_module_id' => $targetTraining->id],
-                [
-                    'status' => 'pending',
-                    'assessment_id' => $assessmentId,
-                    'start_date' => $targetTraining->start_date ?? $module->start_date ?? now()->toDateString(),
-                    'end_date' => $targetTraining->end_date ?? $module->end_date ?? now()->toDateString(),
-                    'reassigned_at' => $currentAssignmentUpdatedAt,
-                    'reassignment_mode' => $scope,
-                    'reassignment_note' => null,
-                    'reassigned_from_training_id' => $module->id,
-                ]
-            );
-        });
-
-        activity()
-            ->performedOn($assignment)
-            ->causedBy($currentUser)
-            ->withProperties([
-                'old' => [
-                    'training' => $module->name,
-                    'scope' => 'failed',
-                ],
-                'attributes' => [
-                    'training' => $targetTraining->name,
-                    'scope' => $scope === 'same' ? 'same training' : 'other training',
-                    'reassignment_note' => $reassignmentNote,
-                ],
-            ])
-            ->log('training reassigned');
-
-        return back()->with('success', 'Training re-assigned successfully.');
-    }
-
     private function syncTrainingStatusByTopic(string $topic, ?User $user): ?string
     {
         if (!$user) {
@@ -713,93 +561,6 @@ class TrainingSessionController extends Controller
             'not_completed' => 'badge-warning',
             default => 'badge-warning',
         };
-    }
-
-    private function formatReassignmentNote(TrainingModule $training): string
-    {
-        $dateText = $training->start_date
-            ? Carbon::parse($training->start_date)->format('d M Y')
-            : now()->format('d M Y');
-
-        return 'reassign -> ' . $training->name . ' | ' . $dateText;
-    }
-
-    private function buildReassignmentNote(TrainingUser $assignment): ?string
-    {
-        if (filled($assignment->reassignment_note)) {
-            return $assignment->reassignment_note;
-        }
-
-        $latestActivity = \Spatie\Activitylog\Models\Activity::query()
-            ->where('subject_type', TrainingUser::class)
-            ->where('subject_id', $assignment->id)
-            ->where('description', 'training reassigned')
-            ->latest()
-            ->first();
-
-        if (!$latestActivity) {
-            return null;
-        }
-
-        $note = data_get($latestActivity->properties, 'attributes.reassignment_note');
-
-        if (filled($note)) {
-            return $note;
-        }
-
-        $trainingName = data_get($latestActivity->properties, 'attributes.training');
-        if (filled($trainingName)) {
-            $dateText = $assignment->reassigned_at
-                ? Carbon::parse($assignment->reassigned_at)->format('d M Y')
-                : now()->format('d M Y');
-
-            return 'reassign -> ' . $trainingName . ' | ' . $dateText;
-        }
-
-        return null;
-    }
-
-    private function reassignmentTrainingMap($users): array
-    {
-        return collect($users)
-            ->filter()
-            ->unique('id')
-            ->mapWithKeys(function (User $user) {
-                return [$user->id => $this->reassignmentTrainingOptions($user)->map(function (TrainingModule $training) {
-                    return [
-                        'id' => $training->id,
-                        'name' => $training->name,
-                        'type_label' => (int) ($training->is_anuual ?? 0) === 1 ? 'Refreshment' : 'Regular',
-                        'start_date' => $training->start_date,
-                        'end_date' => $training->end_date,
-                        'expired' => $training->isExpired(),
-                    ];
-                })->values()->all()];
-            })
-            ->all();
-    }
-
-    private function reassignmentTrainingOptions(User|int $user)
-    {
-        $userId = $user instanceof User ? $user->id : (int) $user;
-
-        return TrainingModule::query()
-            ->with(['trainees:id'])
-            ->whereNull('parent_id')
-            ->where('is_active', 1)
-            ->where(function ($query) {
-                $query->where(function ($regularQuery) {
-                    $regularQuery->whereNull('is_anuual')
-                        ->orWhere('is_anuual', '0');
-                });
-            })
-            ->whereDoesntHave('trainees', function ($query) use ($userId) {
-                $query->where('users.id', $userId);
-            })
-            ->orderBy('name')
-            ->get(['id', 'name', 'start_date', 'end_date', 'is_anuual', 'annual_parent_id', 'is_active'])
-            ->filter(fn(TrainingModule $training) => !$training->isExpired())
-            ->values();
     }
 
     private function resolveTrainingSessionForAssignment(TrainingUser $assignment): ?TrainingSessions

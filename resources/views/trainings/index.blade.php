@@ -24,15 +24,15 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap">
                     <div>
-                        <h4 class="card-title mb-1">Training Management</h4>
+                        <h4 class="card-title mb-1">{{ !empty($isAdditionalPage) ? 'Additional Training' : 'Training Management' }}</h4>
                         <p class="text-muted mb-0">
                             Track workflow status, review assignments, and open a complete detail view
                             for each training program.
                         </p>
                     </div>
 
-                    <a href="{{ route('trainings.create') }}" class="btn btn-primary shadow-sm">
-                        <i class="mdi mdi-plus"></i> Add New Program
+                    <a href="{{ !empty($isAdditionalPage) ? route('additional-training.create') : route('trainings.create') }}" class="btn btn-primary shadow-sm">
+                        <i class="mdi mdi-plus"></i> {{ !empty($isAdditionalPage) ? 'Add Additional Training' : 'Add New Program' }}
                     </a>
                 </div>
 
@@ -87,6 +87,7 @@
 
                                             {{ $training->name }}
                                         </button>
+                                        @if ($training->is_additional)<span class="badge badge-info ml-2">Additional</span>@endif
 
                                         <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
 

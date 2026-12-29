@@ -19,11 +19,17 @@ class TrainingModule extends Model
     protected $guarded = [];
     protected $casts = [
         'subdepartment_id' => 'array',
+        'is_additional' => 'boolean',
     ];
     // Get the Parent Training
     public function parent()
     {
         return $this->belongsTo(TrainingModule::class, 'parent_id');
+    }
+
+    public function isAdditionalTraining(): bool
+    {
+        return (bool) $this->is_additional || (bool) $this->parent?->is_additional;
     }
 
     // Get all Childrens steps
@@ -186,7 +192,7 @@ class TrainingModule extends Model
     public function trainees()
     {
         return $this->belongsToMany(User::class, 'training_user', 'training_module_id', 'user_id')
-            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id')
+            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration')
             ->withTimestamps();
     }
 
@@ -216,7 +222,7 @@ class TrainingModule extends Model
     public function users()
     {
         return $this->belongsToMany(User::class, 'training_user', 'training_module_id', 'user_id')
-            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration_minutes', 'reassigned_at', 'reassignment_mode', 'reassignment_note', 'reassigned_from_training_id');
+            ->withPivot('status', 'assessment_id', 'start_date', 'end_date', 'attendance_status', 'attendance_marked_at', 'attendance_marked_by', 'attendance_duration_minutes');
     }
 
     public function resolveTrainingStatusForUser(User|int $user): string
@@ -229,13 +235,16 @@ class TrainingModule extends Model
             return 'pending';
         }
 
+        if ($this->isAdditionalTraining()) {
+            return ($assignment->attendance_status ?? null) === 'present' ? 'passed' : 'pending';
+        }
+
         $currentResults = $assignment->assessment_id
             ? $this->examResults()->where('user_id', $userId)->where('assessment_id', $assignment->assessment_id)
             : null;
         $latestResult = $currentResults?->latest('created_at')->first();
         if ($latestResult?->is_passed) return 'passed';
         if ($currentResults && $currentResults->count() >= 3) return 'failed';
-        if ($assignment->reassigned_at && !$latestResult) return 'pending';
 
         if (in_array($assignment->status ?? null, ['passed', 'failed'], true)) {
             return $assignment->status;
@@ -284,22 +293,6 @@ class TrainingModule extends Model
             ->where('user_id', $userId)
             ->latest('created_at')
             ->first();
-    }
-
-    public function hasUnlockedReassignmentForUser(User|int $user): bool
-    {
-        $assignment = $this->currentAssignmentForUser($user);
-        $latestResult = $this->latestResultForUser($user);
-
-        if (!$assignment || ($assignment->reassignment_mode ?? null) !== 'same' || !$assignment->reassigned_at) {
-            return false;
-        }
-
-        if (!$latestResult || !$latestResult->created_at) {
-            return true;
-        }
-
-        return Carbon::parse($latestResult->created_at)->lte(Carbon::parse($assignment->reassigned_at));
     }
 
     private function trainingDeadlineForAssignment(object $assignment): ?Carbon

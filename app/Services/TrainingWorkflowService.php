@@ -308,7 +308,7 @@ class TrainingWorkflowService
      * Steps may only be logged once that walk is finished, so this is the one
      * place that decides it. The exam outcome itself is not recomputed here --
      * TrainingModule::resolveTrainingStatusForUser() stays the authority, so
-     * reassignment, deadlines and the cached pivot status keep their meaning.
+     * deadlines and the cached pivot status keep their meaning.
      *
      * @return array{enrolled:bool, attendance_marked:bool, reading_completed:bool,
      *               exam_attempted:bool, exam_passed:bool, exam_required:bool,
@@ -401,7 +401,7 @@ class TrainingWorkflowService
             self::STAGE_ATTENDANCE   => 'Attendance for ' . $programName . ' has not been marked yet.',
             self::STAGE_READING      => 'The required documents for ' . $programName . ' have not been read yet.',
             self::STAGE_EXAM         => 'The assessment for ' . $programName . ' has not been passed yet.',
-            self::STAGE_FAILED       => 'The assessment for ' . $programName . ' was not passed. Reassign the training so the trainee can retake it.',
+            self::STAGE_FAILED       => 'The assessment for ' . $programName . ' was not passed after three attempts.',
             default                  => '',
         };
     }
